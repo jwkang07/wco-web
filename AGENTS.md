@@ -25,6 +25,13 @@ Antigravity용 규칙 미러: [`.agents/rules/`](.agents/rules/)
 Next.js 15 App Router · React 19 · Tailwind v4 · Supabase (Postgres + Storage) · Vercel  
 GitHub: `jwkang07/wco-web` · Production: https://wco-web.vercel.app
 
+## AI 도구 역할 분담
+
+- **Claude Code — 주 개발**: 설계·구현·테스트·커밋.
+- **Codex — 교차 검토**: 리뷰를 요청받으면 **코드를 수정하지 않고** 버그·보안·누락된 예외 처리·회귀 위험을 목록으로 보고한다. 수정은 사용자가 고른 항목만 Claude Code가 반영한다.
+- 두 도구가 같은 worktree에서 동시에 파일을 수정하지 않는다.
+- 공통 규칙은 이 파일(`AGENTS.md`)에만 적는다. `CLAUDE.md`는 이 파일을 불러오고 Claude 전용 내용만 둔다.
+
 ## 작업 시작 전
 
 스키마·보드 CMS·홈 구성을 건드리면 **반드시** `docs/AGENT_CONTEXT.md`를 읽고, 변경 후 그 문서도 함께 갱신한다.
