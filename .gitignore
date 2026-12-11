@@ -3,6 +3,7 @@
 /.next-dev/
 /.next-verify-build/
 /.next-prod-verify/
+/.next-manual/
 /out/
 /build
 .DS_Store
@@ -30,3 +31,13 @@ supabase/.temp/
 
 # Claude Code worktrees
 /.claude/worktrees/
+
+# 배포용 문서 원본·대용량 산출물 (문서함에서 관리)
+/docs/**/*.pptx
+/docs/**/*.docx
+/docs/*.pdf
+/docs/share/share.zip
+/docs/share/preview-backup/
+/docs/share/WCO_*프롬프트.md
+/docs/share/우리챔버오케스트라_UI_개선안.html
+/docs/share/우리챔버오케스트라_홈페이지연결_및_공개범위_초안.html
