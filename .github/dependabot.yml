@@ -9,6 +9,10 @@ updates:
       time: "09:00"
       timezone: Asia/Seoul
     open-pull-requests-limit: 5
+    # @types/node는 실제 런타임(Node 22: CI·Vercel)과 메이저를 맞춘다. 런타임을 올릴 때 함께 올림
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       lint-tooling:
         patterns:
