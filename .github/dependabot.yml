@@ -9,9 +9,10 @@ updates:
       time: "09:00"
       timezone: Asia/Seoul
     open-pull-requests-limit: 5
-    # @types/node는 실제 런타임(Node 22: CI·Vercel)과 메이저를 맞춘다. 런타임을 올릴 때 함께 올림
+    # 메이저 업데이트는 자동 PR 대신 호환성 검토 후 수동으로 진행 (예: eslint 10은 eslint-config-next 플러그인 미지원)
+    # @types/node는 실제 런타임(Node 22: CI·Vercel)과 메이저를 맞춘다
     ignore:
-      - dependency-name: "@types/node"
+      - dependency-name: "*"
         update-types: ["version-update:semver-major"]
     groups:
       lint-tooling:
