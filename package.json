@@ -40,7 +40,7 @@
     "eslint": "^9.27.0",
     "eslint-config-next": "^16.5.1",
     "tailwindcss": "^4.1.8",
-    "typescript": "^5.8.3"
+    "typescript": "^6.0.3"
   },
   "overrides": {
     "@sentry/bundler-plugins": {
