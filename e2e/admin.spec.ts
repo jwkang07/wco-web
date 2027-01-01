@@ -85,14 +85,38 @@ test("환경변수 비밀번호로 다른 아이디는 로그인되지 않는다
 });
 
 // 내부 rewrite 표식 헤더를 외부에서 위조해도 로그인 없이 관리자 데이터를 받을 수 없다
-test("위조한 내부 헤더로 관리자 화면을 우회할 수 없다", async ({ request }) => {
-  for (const path of ["/admin/inquiries", "/admin/admins"]) {
-    const res = await request.get(path, {
-      headers: { "x-wco-admin-internal": "1", RSC: "1" },
-      maxRedirects: 0,
-    });
-    expect(res.status(), path).toBeGreaterThanOrEqual(300);
-    expect(res.status(), path).toBeLessThan(400);
-    expect(res.headers()["location"] ?? "", path).not.toContain("/admin/");
+test("위조한 내부 헤더로 관리자 화면을 우회할 수 없다", async ({ request, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  const locationOf = (res: { headers(): Record<string, string> }) =>
+    new URL(res.headers()["location"] ?? "", origin);
+
+  for (const sub of ["/inquiries", "/admins"]) {
+    // 표식이 없을 때와 잘못된 표식일 때 같은 흐름이어야 한다
+    for (const marker of [undefined, "1", "forged-token"]) {
+      const headers: Record<string, string> = { RSC: "1" };
+      if (marker) headers["x-wco-admin-internal"] = marker;
+      const label = `${sub} marker=${marker ?? "(없음)"}`;
+
+      // 1) 내부 경로 직접 요청 → 공개 관리자 경로로 정확히 전환
+      const first = await request.get(`/admin${sub}`, { headers, maxRedirects: 0 });
+      expect(first.status(), label).toBe(307);
+      const publicPath = locationOf(first);
+      expect(publicPath.pathname, label).toMatch(new RegExp(`^/[^/]+${sub}$`));
+      expect(publicPath.pathname, label).not.toMatch(/^\/admin\//);
+
+      // 2) 공개 경로(비로그인) → 로그인으로 이동
+      const second = await request.get(publicPath.pathname, { headers, maxRedirects: 0 });
+      expect(second.status(), label).toBe(307);
+      const login = locationOf(second);
+      expect(login.pathname, label).toMatch(/\/login$/);
+      expect(login.searchParams.get("next"), label).toBe(publicPath.pathname);
+
+      // 3) 최종 화면은 로그인 폼 (관리자 데이터 없음)
+      const final = await request.get(`${login.pathname}${login.search}`);
+      expect(final.status(), label).toBe(200);
+      const html = await final.text();
+      expect(html, label).toContain('id="password"');
+      expect(html, label).not.toContain("관리자 목록");
+    }
   }
 });

@@ -4,6 +4,7 @@
  * DB가 설정돼 있는데 조회가 실패하면 "error" 를 돌려 인증·작업을 거부한다(fail-closed).
  * DB 자체가 설정되지 않은 환경(CI 등)만 "unconfigured" 로 환경변수 계정 폴백을 허용한다.
  */
+import { getConfiguredAdminUsername } from "@/lib/admin-auth";
 import { createServiceClient } from "@/lib/supabase/admin";
 
 export type AdminAccountRow = {
@@ -57,8 +58,8 @@ export async function findAdminAccount(username: string): Promise<AdminAccountLo
 
 /**
  * 세션 주체의 현재 상태.
- * - blocked: DB에 있고 로그인차단
- * - ok: 로그인허용이거나 DB 미등록(환경변수 계정)·DB 미설정
+ * - blocked: DB에 있고 로그인차단, 또는 DB에도 없고 환경변수 계정도 아닌 세션
+ * - ok: 로그인허용이거나 환경변수 계정(DB 미등록)·DB 미설정
  * - error: DB 설정됨 + 조회 실패 → 호출 측에서 거부
  */
 export async function getAdminAccountState(
@@ -74,7 +75,11 @@ export async function getAdminAccountState(
       .eq("username", normalizeAdminUsername(username))
       .maybeSingle();
     if (error) return "error";
-    return data && !data.is_active ? "blocked" : "ok";
+    if (data) return data.is_active ? "ok" : "blocked";
+    // DB 미등록 세션은 지정된 환경변수 계정만 인정
+    return normalizeAdminUsername(username) === normalizeAdminUsername(getConfiguredAdminUsername())
+      ? "ok"
+      : "blocked";
   } catch {
     return "error";
   }
