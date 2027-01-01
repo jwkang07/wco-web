@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { AdminLoginForm } from "@/components/admin/AdminLoginForm";
 import { ADMIN_HOME_HREF } from "@/lib/admin-nav";
 import { isAdminPathname } from "@/lib/admin-path";
@@ -42,9 +43,9 @@ export default async function AdminLoginPage({
           </div>
         </div>
         <p className="mt-6 text-center text-xs text-[#8a8780]">
-          <a href="/" className="underline-offset-2 hover:text-[#5a554c] hover:underline">
+          <Link href="/" className="underline-offset-2 hover:text-[#5a554c] hover:underline">
             ← 홈페이지로 이동
-          </a>
+          </Link>
           <span className="mx-2" aria-hidden>
             ·
           </span>
