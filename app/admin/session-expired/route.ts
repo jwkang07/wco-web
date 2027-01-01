@@ -12,3 +12,6 @@ export function GET() {
   res.cookies.set(ADMIN_COOKIE_NAME, "", { ...getAdminCookieOptions(0), maxAge: 0 });
   return res;
 }
+
+// 폼 POST 가 307 로 넘어와도 405 없이 같은 처리 (쿠키 삭제 → 로그인)
+export const POST = GET;

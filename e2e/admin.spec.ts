@@ -83,3 +83,16 @@ test("환경변수 비밀번호로 다른 아이디는 로그인되지 않는다
   ]);
   await expect(page.getByText("아이디 또는 비밀번호가 올바르지 않습니다.")).toBeVisible();
 });
+
+// 내부 rewrite 표식 헤더를 외부에서 위조해도 로그인 없이 관리자 데이터를 받을 수 없다
+test("위조한 내부 헤더로 관리자 화면을 우회할 수 없다", async ({ request }) => {
+  for (const path of ["/admin/inquiries", "/admin/admins"]) {
+    const res = await request.get(path, {
+      headers: { "x-wco-admin-internal": "1", RSC: "1" },
+      maxRedirects: 0,
+    });
+    expect(res.status(), path).toBeGreaterThanOrEqual(300);
+    expect(res.status(), path).toBeLessThan(400);
+    expect(res.headers()["location"] ?? "", path).not.toContain("/admin/");
+  }
+});

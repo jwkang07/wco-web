@@ -64,8 +64,18 @@ export async function findAdminAccount(username: string): Promise<AdminAccountLo
 export async function getAdminAccountState(
   username: string,
 ): Promise<"ok" | "blocked" | "error"> {
-  const lookup = await findAdminAccount(username);
-  if (lookup.status === "error") return "error";
-  if (lookup.status === "found" && !lookup.row.is_active) return "blocked";
-  return "ok";
+  if (!isAdminDbConfigured()) return "ok";
+  try {
+    const sb = createServiceClient();
+    // 상태 확인은 is_active 만 (비밀번호 해시·연락처는 읽지 않음)
+    const { data, error } = await sb
+      .from("admins")
+      .select("is_active")
+      .eq("username", normalizeAdminUsername(username))
+      .maybeSingle();
+    if (error) return "error";
+    return data && !data.is_active ? "blocked" : "ok";
+  } catch {
+    return "error";
+  }
 }

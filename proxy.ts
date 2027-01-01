@@ -4,7 +4,12 @@ import {
   ADMIN_DB_UNAVAILABLE_MESSAGE,
   getAdminAccountState,
 } from "@/lib/admin-accounts";
-import { ADMIN_COOKIE_NAME, readAdminSession } from "@/lib/admin-auth";
+import {
+  ADMIN_COOKIE_NAME,
+  adminInternalRewriteToken,
+  readAdminSession,
+  timingSafeEqualString,
+} from "@/lib/admin-auth";
 import { ADMIN_HOME_HREF } from "@/lib/admin-nav";
 import {
   getAdminBasePath,
@@ -31,11 +36,11 @@ function withAdminHeaders(response: NextResponse) {
   return response;
 }
 
-function rewriteToInternal(request: NextRequest, pathname: string) {
+function rewriteToInternal(request: NextRequest, pathname: string, token: string) {
   const rewriteUrl = request.nextUrl.clone();
   rewriteUrl.pathname = pathname;
   const headers = new Headers(request.headers);
-  headers.set(INTERNAL_ADMIN_REWRITE, "1");
+  headers.set(INTERNAL_ADMIN_REWRITE, token);
   return withAdminHeaders(
     NextResponse.rewrite(rewriteUrl, {
       request: { headers },
@@ -46,7 +51,10 @@ function rewriteToInternal(request: NextRequest, pathname: string) {
 export async function proxy(request: NextRequest) {
   // 공개 URL(/wco-console/…)을 /admin으로 rewrite한 뒤 proxy가 한 번 더 돌 때:
   // 외부 /admin 리다이렉트로 다시 보내지 않고 통과시킨다.
-  if (request.headers.get(INTERNAL_ADMIN_REWRITE) === "1") {
+  // 표식 값은 비밀키 서명 — 외부에서 헤더를 붙여도 일치하지 않아 아래 검사를 그대로 거친다
+  const internalToken = await adminInternalRewriteToken();
+  const marker = request.headers.get(INTERNAL_ADMIN_REWRITE);
+  if (internalToken && marker && timingSafeEqualString(marker, internalToken)) {
     return withAdminHeaders(NextResponse.next());
   }
 
@@ -81,7 +89,7 @@ export async function proxy(request: NextRequest) {
       url.search = "";
       return withAdminHeaders(NextResponse.redirect(url));
     }
-    return rewriteToInternal(request, "/admin/login");
+    return rewriteToInternal(request, "/admin/login", internalToken);
   }
 
   if (!session) {
@@ -93,7 +101,10 @@ export async function proxy(request: NextRequest) {
 
   // 모든 관리자 요청(페이지·RSC 이동·Server Action)마다 로그인차단 여부 확인.
   // 레이아웃은 클라이언트 이동 시 재사용되므로 여기서 막는다. session-expired 는 루프 방지로 제외
-  if (internalAdmin !== "/admin/session-expired") {
+  // 저장·로그아웃(POST)은 각 Server Action 의 requireAdminSession 이 처리 — 그래야 Next 가
+  // 로그인 이동·쿠키 정리를 올바르게 수행하고, DB 장애 중에도 로그아웃이 된다
+  const isRead = request.method === "GET" || request.method === "HEAD";
+  if (isRead && internalAdmin !== "/admin/session-expired") {
     const state = await getAdminAccountState(session.username);
     if (state === "blocked") {
       const expired = request.nextUrl.clone();
@@ -111,7 +122,7 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  return rewriteToInternal(request, internalAdmin);
+  return rewriteToInternal(request, internalAdmin, internalToken);
 }
 
 export const config = {

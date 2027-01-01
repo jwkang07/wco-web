@@ -129,8 +129,9 @@ FAQ
 - 로그인 판단 (`lib/admin-credentials.ts`): **admins에 같은 아이디가 있으면 DB만** 사용 (`is_active` + scrypt 해시). DB에 없는 아이디거나 **DB 미설정(CI)** 이면 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 환경변수 계정으로 폴백 (`ADMIN_USERNAME` 미설정 시 `admin`만 허용)
 - **DB가 설정돼 있는데 조회 실패 → 거부(fail-closed)**: 로그인 거부, 관리자 요청은 503 / Server Action 오류 (`lib/admin-accounts.ts` `getAdminAccountState`)
 - 아이디는 **소문자로 통일** (등록·로그인·시드·환경변수 비교 모두 대소문자 무시)
-- 로그인차단 확인은 `proxy.ts`에서 **모든 관리자 요청마다** (클라이언트 이동으로 레이아웃이 재사용돼도 차단) + `requireAdminSession`
-- 마지막 로그인허용 계정 보호의 최종 보장은 **DB 트리거** `supabase/alter-admins-active-guard.sql` (advisory lock으로 동시 요청 직렬화, 운영 적용 완료)
+- 로그인차단 확인: `proxy.ts`는 **GET/HEAD 관리자 요청마다**, 저장·로그아웃(POST)은 각 Server Action의 `requireAdminSession`이 담당 (Next가 로그인 이동·쿠키 정리 처리, DB 장애 중에도 로그아웃 가능). 민감 데이터 페이지(문의·관리자 관리·작업 이력)는 레이아웃과 별도로 `requireAdminSession` 직접 호출 (요청 내 `cache`로 1회 조회)
+- proxy 내부 rewrite 표식 헤더(`x-wco-admin-internal`)는 **비밀키 HMAC 값** — 외부에서 위조해 검사를 건너뛸 수 없음 (E2E로 고정)
+- 마지막 로그인허용 계정 보호의 최종 보장은 **DB 트리거** `supabase/alter-admins-active-guard.sql` (advisory lock으로 동시 요청 직렬화, 로그인허용 계정이 실제로 줄어든 문장만 검사) + `username = lower(username)` 제약. 운영 적용 완료
 - 해시: `lib/admin-password.ts` — `scrypt$N$r$p$salt$hash` (서버 전용)
 - 입력 규칙: `lib/admin-account-rules.ts` (브라우저·서버 공용, 나무말미 `lib/admin-account.ts`와 동일 문구·정규식) — 아이디 영문·숫자·_ 3~30자, 비밀번호 영문 소문자·숫자·특수문자 8~16자, 이메일·휴대전화 필수
 - UI: `components/admin/AdminAccountListClient.tsx`(구분 이름/아이디 검색) · `AdminAccountFormClient.tsx`(입력칸 `max-w-md`, 아이디 중복확인 필수, 수정 시 이름·아이디 변경 불가, 로그인여부는 수정 화면에만) — 나무말미 동명 컴포넌트와 동일 구성
