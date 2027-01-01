@@ -16,6 +16,9 @@ export default async function AdminAccountEditPage({
     return <AdminAccountFormClient mode="create" listHref={listHref} />;
   }
 
+  // 형식이 잘못된 주소는 DB 조회 전에 404 (uuid 변환 오류를 장애로 오판하지 않음)
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
+
   const session = await requireAdminSession();
   const sb = createServiceClient();
   const { data, error } = await sb.from("admins").select("*").eq("id", id).maybeSingle();

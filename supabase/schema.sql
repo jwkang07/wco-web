@@ -234,7 +234,12 @@ select * from (values
 ) as v(question, answer, sort_order)
 where not exists (select 1 from public.faqs limit 1);
 
--- 관리자 로그인허용 0명 방지 트리거 (supabase/alter-admins-active-guard.sql 과 동일)
+-- 관리자 로그인허용 0명 방지 트리거 · 아이디 소문자 제약 (supabase/alter-admins-active-guard.sql 과 동일)
+
+-- 아이디는 소문자만 (등록·로그인·시드 모두 소문자로 통일)
+alter table public.admins drop constraint if exists admins_username_lowercase;
+alter table public.admins
+  add constraint admins_username_lowercase check (username = lower(username));
 
 create or replace function public.admins_active_guard_lock()
 returns trigger
@@ -254,7 +259,8 @@ returns trigger
 language plpgsql
 as $$
 begin
-  if not exists (select 1 from public.admins where is_active) then
+  if exists (select 1 from old_rows where is_active)
+     and not exists (select 1 from public.admins where is_active) then
     raise exception 'ADMINS_LAST_ACTIVE: 로그인허용 관리자가 최소 1명은 있어야 합니다.';
   end if;
   return null;
@@ -266,7 +272,16 @@ create trigger admins_active_guard_lock
   before update of is_active or delete on public.admins
   for each row execute function public.admins_active_guard_lock();
 
+-- transition table 은 이벤트 1개·컬럼 목록 없이만 허용 → UPDATE / DELETE 를 나눠 둔다
 drop trigger if exists admins_active_guard_check on public.admins;
-create trigger admins_active_guard_check
-  after update of is_active or delete on public.admins
+drop trigger if exists admins_active_guard_check_update on public.admins;
+create trigger admins_active_guard_check_update
+  after update on public.admins
+  referencing old table as old_rows
+  for each statement execute function public.admins_active_guard_check();
+
+drop trigger if exists admins_active_guard_check_delete on public.admins;
+create trigger admins_active_guard_check_delete
+  after delete on public.admins
+  referencing old table as old_rows
   for each statement execute function public.admins_active_guard_check();

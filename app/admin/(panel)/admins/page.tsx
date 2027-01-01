@@ -4,8 +4,11 @@ import {
   type AdminAccountListItem,
 } from "@/components/admin/AdminAccountListClient";
 import { createServiceClient } from "@/lib/supabase/admin";
+import { requireAdminSession } from "@/lib/admin-session";
 
 export default async function AdminAccountsPage() {
+  // 개인정보·계정 조회 직전 세션 재확인 (레이아웃 재사용 시에도 차단)
+  await requireAdminSession();
   let items: AdminAccountListItem[] = [];
   let loadError: string | undefined;
   try {

@@ -15,12 +15,15 @@ import {
 } from "@/components/admin/AdminUi";
 import { ADMIN_LIMITS } from "@/lib/admin-field-limits";
 import { createServiceClient } from "@/lib/supabase/admin";
+import { requireAdminSession } from "@/lib/admin-session";
 
 export default async function AdminInquiryDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
+  // 개인정보·계정 조회 직전 세션 재확인 (레이아웃 재사용 시에도 차단)
+  await requireAdminSession();
   const { id } = await params;
   const sb = createServiceClient();
   const { data: row } = await sb.from("inquiries").select("*").eq("id", id).maybeSingle();

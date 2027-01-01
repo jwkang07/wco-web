@@ -17,7 +17,7 @@ export function getConfiguredAdminUsername() {
   return process.env.ADMIN_USERNAME?.trim() || "admin";
 }
 
-function timingSafeEqualString(a: string, b: string) {
+export function timingSafeEqualString(a: string, b: string) {
   if (a.length !== b.length) return false;
   let out = 0;
   for (let i = 0; i < a.length; i += 1) {
@@ -70,6 +70,16 @@ async function hmacSign(payload: string, secret: string) {
   );
   const signature = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
   return toBase64Url(signature);
+}
+
+/**
+ * proxy 가 /wco-console → /admin rewrite 후 재진입을 표시하는 헤더 값.
+ * 고정값("1")이면 외부에서 헤더를 붙여 검사를 건너뛸 수 있으므로 비밀키 서명으로 만든다.
+ */
+export async function adminInternalRewriteToken() {
+  const secret = getSessionSecret();
+  if (!secret) return "";
+  return hmacSign("wco-admin-internal-rewrite-v1", secret);
 }
 
 export async function createAdminSessionToken(username: string) {
