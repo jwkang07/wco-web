@@ -8,7 +8,7 @@ import { getSiteUrl } from "@/lib/seo";
 export default async function AdminLoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; reason?: string }>;
 }) {
   const params = await searchParams;
   const nextPath =
@@ -39,6 +39,11 @@ export default async function AdminLoginPage({
             </p>
           </div>
           <div className="px-8 py-7">
+            {params.reason === "blocked" ? (
+              <p role="alert" className="mb-5 rounded border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
+                로그인이 차단되어 로그아웃되었습니다. 다른 관리자에게 문의해 주세요.
+              </p>
+            ) : null}
             <AdminLoginForm nextPath={nextPath} />
           </div>
         </div>

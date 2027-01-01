@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -20,10 +21,26 @@ export function AdminShell({
   return (
     <div className="flex min-h-dvh bg-[#f7f7f6] text-[#262626]">
       <aside className="flex w-[220px] shrink-0 flex-col border-r border-black/10 bg-white">
-        <div className="border-b border-black/10 px-4 py-4">
-          <p className="text-sm font-bold tracking-tight">WCO 관리자</p>
-          <p className="mt-1 text-xs text-[#6B6B6B]">우리챔버오케스트라</p>
-        </div>
+        <Link
+          href={adminPath()}
+          className="block border-b border-black/10 bg-[#faf9f7] px-4 pb-4 pt-5 transition hover:bg-[#f5f3ef]"
+          aria-label="WCO 관리자 홈"
+        >
+          <Image
+            src="/images/logo/wco-header-logo.png"
+            alt="Woori Chamber Orchestra (우리챔버오케스트라)"
+            width={816}
+            height={180}
+            priority
+            className="h-8 w-auto"
+          />
+          <p className="mt-3 flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#5a554c] px-2 py-0.5 text-[11px] font-semibold tracking-wide text-white">
+              관리자
+            </span>
+            <span className="text-xs text-[#6B6B6B]">우리챔버오케스트라</span>
+          </p>
+        </Link>
         <nav className="flex-1 overflow-y-auto px-2 py-3" aria-label="관리자 메뉴">
           <ul className="space-y-0.5">
             {adminNav.map((item) => {

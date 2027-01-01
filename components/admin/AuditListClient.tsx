@@ -113,22 +113,22 @@ export function AuditListClient({
         className="overflow-hidden rounded-xl border border-black/10 bg-white"
       >
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] table-fixed border-collapse text-sm">
+          <table className="w-full min-w-[880px] table-fixed border-collapse text-sm">
             <caption className="sr-only">
               작업 이력. 총 {paged.total}건. 페이지당 {ADMIN_LIST_PAGE_SIZE}건.
             </caption>
             <colgroup>
               <col className="w-14" />
-              <col className="w-[9.5rem]" />
-              <col className="w-24" />
+              <col className="w-[12.5rem]" />
+              <col className="w-36" />
               <col className="w-20" />
-              <col className="w-24" />
+              <col className="w-32" />
               <col />
             </colgroup>
             <thead>
               <tr className="border-b border-black/10 bg-black/[0.03]">
                 <th className="px-3 py-3 text-center font-semibold">NO</th>
-                <th className="px-3 py-3 text-left font-semibold">시각</th>
+                <th className="px-3 py-3 text-left font-semibold">시간</th>
                 <th className="px-3 py-3 text-left font-semibold">관리자</th>
                 <th className="px-3 py-3 text-left font-semibold">행동</th>
                 <th className="px-3 py-3 text-left font-semibold">대상</th>
@@ -154,13 +154,13 @@ export function AuditListClient({
                       <td className="h-12 px-3 text-center tabular-nums text-[#6B6B6B]">
                         {no}
                       </td>
-                      <td className="h-12 truncate px-3 whitespace-nowrap">
+                      <td className="h-12 px-3 whitespace-nowrap tabular-nums">
                         {formatSeoulDateTime(item.created_at)}
                       </td>
-                      <td className="h-12 truncate px-3">{item.admin_username}</td>
-                      <td className="h-12 truncate px-3">{item.action}</td>
-                      <td className="h-12 truncate px-3">{item.entity_type}</td>
-                      <td className="h-12 truncate px-3 text-[#6B6B6B]">
+                      <td className="h-12 px-3 break-all">{item.admin_username}</td>
+                      <td className="h-12 px-3 whitespace-nowrap">{item.action}</td>
+                      <td className="h-12 px-3 break-all">{item.entity_type}</td>
+                      <td className="h-12 px-3 py-2 text-[#6B6B6B]">
                         {item.summary || ""}
                       </td>
                     </tr>

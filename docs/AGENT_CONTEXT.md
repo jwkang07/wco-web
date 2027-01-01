@@ -2,7 +2,7 @@
 
 > **목적:** Cursor / Codex / Antigravity가 동일 맥락을 공유하기 위한 결정 기록.  
 > **갱신:** CMS·스키마·메뉴를 바꾸면 이 문서를 같이 수정한다.  
-> **기준일:** 2026-09-26
+> **기준일:** 2027-01-01
 
 관련 코드: `lib/public-content.ts`, `app/admin/(panel)/content-actions.ts`, `supabase/schema.sql`, `lib/admin-nav.ts`, `lib/site.ts`
 
@@ -20,6 +20,7 @@
 | 단원 | `/musicians` | `/admin/musicians` | |
 | 공연문의 | `/contact` | `/admin/inquiries` | 시스템 메일 발송 없음 |
 | FAQ | (공개 페이지 없음) | `/admin/faqs` | 관리자 CMS만. `/contact` FAQ·JSON-LD 미노출 |
+| 관리자 관리 | — | `/admin/admins` | `admins` 테이블. 로그인 계정 등록·수정·허용/차단·삭제 (§6-1) |
 
 상위 메뉴 클릭 시 **허브가 아니라 첫 하위**로 이동:
 
@@ -90,6 +91,7 @@
 공연문의
 FAQ
 (여백 spacedBefore)
+관리자 관리
 작업 이력
 ```
 
@@ -120,6 +122,17 @@ FAQ
 | `notices` | `title`, `body_html`, `show_on_home`, `is_pinned`, `view_count`, `is_published` |
 | `page_heroes` | `section_key`, `title`, `description`, `image_path`, `image_alt`, `is_published` |
 | `musicians` / `faqs` | 각각 `sort_order` 사용 |
+| `admins` | `username`(unique), `display_name`, `password_hash`(scrypt), `email`, `phone`, `is_active` |
+
+### 6-1. 관리자 계정 · 로그인 (2027-01-01)
+
+- 로그인 판단 (`lib/admin-credentials.ts`): **admins에 같은 아이디가 있으면 DB만** 사용 (`is_active` + scrypt 해시). DB에 없는 아이디거나 DB 조회 불가(CI)면 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 환경변수 계정으로 폴백
+- 해시: `lib/admin-password.ts` — `scrypt$N$r$p$salt$hash`. 규칙은 나무말미와 동일 (비밀번호: 영문 소문자·숫자·특수문자 8~16자, 아이디: 영문 소문자·숫자·_ 3~30자)
+- 로그인차단 시 기존 세션도 즉시 종료: `requireAdminSession` → `/admin/session-expired`(쿠키 삭제) → 로그인 `?reason=blocked`
+- 보호: 본인 계정 차단·삭제 불가, 로그인허용 계정이 마지막 1개면 차단·삭제 불가
+- 로그인 시도 제한: IP+아이디 15분 8회 / IP 24회 (메모리, 나무말미와 동일)
+- 계정 추가 스크립트: `SEED_ADMIN_PASSWORD=... node scripts/seed-admin-account.mjs <아이디> [이름]` (비밀번호는 저장소에 남기지 않음)
+- 마이그레이션: `supabase/alter-admins-profile.sql` (email·phone) — 운영 적용 완료
 
 ### 미사용 → 삭제 예정 (다음 작업)
 
@@ -195,7 +208,7 @@ FAQ
 
 ## 10. 아직 남은 최종 작업 (별도)
 
-- **관리자 계정·인증 보안 강화** (기본 아이디·비밀번호 관련 코드는 이번 범위에서 건드리지 않음 — 별도 최종 작업)
+- 관리자 계정: DB 연동·관리 화면 완료(§6-1). 남은 것: `ADMIN_SESSION_SECRET` 분리 설정, 로그인 시도 기록 DB화
 - Next.js 내장 PostCSS 취약점 → **Next.js 16 메이저** 별도 브랜치 검증 후 (강제 upgrade 금지). 상세: `docs/DEVELOPMENT.md`
 - `alter-public-rls.sql` / `alter-rate-limit-and-views.sql` **운영 DB 수동 적용**
 - 공개 페이지 캐시 전략 (`force-dynamic` 대체는 통합 검증 후에만)
