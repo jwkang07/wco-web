@@ -112,7 +112,8 @@ export async function readAdminSession(
     const expected = await hmacSign(payload, secret);
     if (!timingSafeEqualString(sig, expected)) return null;
     try {
-      const username = base64UrlToUtf8(userPart).trim();
+      // 아이디는 소문자 기준 (DB·로그인과 같은 기준으로 본인 비교·상태 조회)
+      const username = base64UrlToUtf8(userPart).trim().toLowerCase();
       if (!username) return null;
       return { username };
     } catch {

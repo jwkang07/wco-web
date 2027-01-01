@@ -99,12 +99,12 @@ export async function proxy(request: NextRequest) {
     return withAdminHeaders(NextResponse.redirect(login));
   }
 
-  // 모든 관리자 요청(페이지·RSC 이동·Server Action)마다 로그인차단 여부 확인.
-  // 레이아웃은 클라이언트 이동 시 재사용되므로 여기서 막는다. session-expired 는 루프 방지로 제외
-  // 저장·로그아웃(POST)은 각 Server Action 의 requireAdminSession 이 처리 — 그래야 Next 가
+  // Server Action 을 제외한 모든 관리자 요청(페이지·RSC 이동·기타 POST)마다 로그인차단 여부 확인.
+  // 레이아웃은 클라이언트 이동 시 재사용되므로 여기서 막는다. session-expired 는 루프 방지로 제외.
+  // Server Action(저장·로그아웃)은 각 액션의 requireAdminSession 이 처리 — 그래야 Next 가
   // 로그인 이동·쿠키 정리를 올바르게 수행하고, DB 장애 중에도 로그아웃이 된다
-  const isRead = request.method === "GET" || request.method === "HEAD";
-  if (isRead && internalAdmin !== "/admin/session-expired") {
+  const isServerAction = request.method === "POST" && request.headers.has("next-action");
+  if (!isServerAction && internalAdmin !== "/admin/session-expired") {
     const state = await getAdminAccountState(session.username);
     if (state === "blocked") {
       const expired = request.nextUrl.clone();
