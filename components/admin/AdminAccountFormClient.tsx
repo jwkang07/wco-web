@@ -134,7 +134,9 @@ export function AdminAccountFormClient({
         passwordConfirm,
         email,
         phone,
-        isActive: mode === "edit" ? isActive : true,
+        // 수정은 사용자가 로그인 여부를 바꾼 경우에만 전송 (그사이 바뀐 차단 상태를 덮어쓰지 않게)
+        isActive:
+          mode === "edit" ? (isActive !== initial?.isActive ? isActive : undefined) : true,
       });
       if (!res.ok) {
         failAdminField(setFeedback, res.fieldId ?? "admin-name", res.error);

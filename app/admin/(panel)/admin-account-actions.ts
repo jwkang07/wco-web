@@ -32,7 +32,10 @@ export type AdminAccountInput = {
   passwordConfirm: string;
   email: string;
   phone: string;
-  /** 수정 시에만 (등록은 항상 로그인허용) */
+  /**
+   * 수정 시 로그인 여부를 바꿀 때만 보낸다 (등록은 항상 로그인허용).
+   * 없으면 현재 값을 유지 — 오래 열어 둔 수정 화면이 그사이 다른 관리자가 한 차단을 풀지 않게.
+   */
   isActive?: boolean;
 };
 
@@ -163,8 +166,10 @@ export async function saveAdminAccountAction(
         .maybeSingle();
       if (currentError) return fail(ADMIN_DB_UNAVAILABLE_MESSAGE);
       if (!current) return fail("관리자를 찾을 수 없습니다.");
-      const isActive = input.isActive !== false;
-      if (!isActive && current.is_active) {
+      const statusChanged =
+        input.isActive !== undefined && input.isActive !== current.is_active;
+      const isActive = statusChanged ? input.isActive === true : current.is_active;
+      if (statusChanged && !isActive) {
         if (current.username === session.username) {
           return fail("본인 계정은 로그인차단할 수 없습니다.", "admin-login-status");
         }
@@ -177,9 +182,10 @@ export async function saveAdminAccountAction(
       const payload: Record<string, unknown> = {
         email,
         phone,
-        is_active: isActive,
         updated_at: new Date().toISOString(),
       };
+      // 로그인 여부를 바꾸지 않은 저장은 is_active 를 건드리지 않는다
+      if (statusChanged) payload.is_active = isActive;
       if (password) payload.password_hash = await hashAdminPassword(password);
       const { error } = await sb.from("admins").update(payload).eq("id", id);
       if (error) {
