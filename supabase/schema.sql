@@ -233,3 +233,40 @@ select * from (values
   ('기업 장애인식개선 교육이나 사회공헌 행사와 연계할 수 있나요?', '네. 음악 공연과 함께 장애인식개선 문화체험, 기업연계형 일자리 상담을 연계할 수 있습니다.', 3)
 ) as v(question, answer, sort_order)
 where not exists (select 1 from public.faqs limit 1);
+
+-- 관리자 로그인허용 0명 방지 트리거 (supabase/alter-admins-active-guard.sql 과 동일)
+
+create or replace function public.admins_active_guard_lock()
+returns trigger
+language plpgsql
+as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('public.admins.active_guard'));
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+create or replace function public.admins_active_guard_check()
+returns trigger
+language plpgsql
+as $$
+begin
+  if not exists (select 1 from public.admins where is_active) then
+    raise exception 'ADMINS_LAST_ACTIVE: 로그인허용 관리자가 최소 1명은 있어야 합니다.';
+  end if;
+  return null;
+end;
+$$;
+
+drop trigger if exists admins_active_guard_lock on public.admins;
+create trigger admins_active_guard_lock
+  before update of is_active or delete on public.admins
+  for each row execute function public.admins_active_guard_lock();
+
+drop trigger if exists admins_active_guard_check on public.admins;
+create trigger admins_active_guard_check
+  after update of is_active or delete on public.admins
+  for each statement execute function public.admins_active_guard_check();

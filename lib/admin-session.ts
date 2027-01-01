@@ -1,6 +1,9 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { isAdminAccountBlocked } from "@/lib/admin-accounts";
+import {
+  ADMIN_DB_UNAVAILABLE_MESSAGE,
+  getAdminAccountState,
+} from "@/lib/admin-accounts";
 import {
   ADMIN_COOKIE_NAME,
   readAdminSession,
@@ -13,8 +16,8 @@ export async function requireAdminSession(): Promise<AdminSession> {
   const session = await readAdminSession(jar.get(ADMIN_COOKIE_NAME)?.value);
   if (!session) redirect(adminPath("/login"));
   // 로그인차단된 계정은 기존 세션도 즉시 종료 (쿠키 삭제는 route handler 에서)
-  if (await isAdminAccountBlocked(session.username)) {
-    redirect(adminPath("/session-expired"));
-  }
+  const state = await getAdminAccountState(session.username);
+  if (state === "blocked") redirect(adminPath("/session-expired"));
+  if (state === "error") throw new Error(ADMIN_DB_UNAVAILABLE_MESSAGE);
   return session;
 }

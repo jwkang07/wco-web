@@ -126,7 +126,11 @@ FAQ
 
 ### 6-1. 관리자 계정 · 로그인 (2027-01-01)
 
-- 로그인 판단 (`lib/admin-credentials.ts`): **admins에 같은 아이디가 있으면 DB만** 사용 (`is_active` + scrypt 해시). DB에 없는 아이디거나 DB 조회 불가(CI)면 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 환경변수 계정으로 폴백
+- 로그인 판단 (`lib/admin-credentials.ts`): **admins에 같은 아이디가 있으면 DB만** 사용 (`is_active` + scrypt 해시). DB에 없는 아이디거나 **DB 미설정(CI)** 이면 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 환경변수 계정으로 폴백 (`ADMIN_USERNAME` 미설정 시 `admin`만 허용)
+- **DB가 설정돼 있는데 조회 실패 → 거부(fail-closed)**: 로그인 거부, 관리자 요청은 503 / Server Action 오류 (`lib/admin-accounts.ts` `getAdminAccountState`)
+- 아이디는 **소문자로 통일** (등록·로그인·시드·환경변수 비교 모두 대소문자 무시)
+- 로그인차단 확인은 `proxy.ts`에서 **모든 관리자 요청마다** (클라이언트 이동으로 레이아웃이 재사용돼도 차단) + `requireAdminSession`
+- 마지막 로그인허용 계정 보호의 최종 보장은 **DB 트리거** `supabase/alter-admins-active-guard.sql` (advisory lock으로 동시 요청 직렬화, 운영 적용 완료)
 - 해시: `lib/admin-password.ts` — `scrypt$N$r$p$salt$hash` (서버 전용)
 - 입력 규칙: `lib/admin-account-rules.ts` (브라우저·서버 공용, 나무말미 `lib/admin-account.ts`와 동일 문구·정규식) — 아이디 영문·숫자·_ 3~30자, 비밀번호 영문 소문자·숫자·특수문자 8~16자, 이메일·휴대전화 필수
 - UI: `components/admin/AdminAccountListClient.tsx`(구분 이름/아이디 검색) · `AdminAccountFormClient.tsx`(입력칸 `max-w-md`, 아이디 중복확인 필수, 수정 시 이름·아이디 변경 불가, 로그인여부는 수정 화면에만) — 나무말미 동명 컴포넌트와 동일 구성

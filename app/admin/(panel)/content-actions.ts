@@ -438,6 +438,7 @@ export async function reorderHistoryAction(
     revalidatePath("/admin/histories");
     return {};
   } catch (e) {
+    if (isNextRedirect(e)) throw e;
     return fail(e instanceof Error ? e.message : "순서 변경에 실패했습니다.");
   }
 }
@@ -585,6 +586,7 @@ export async function applyPerformanceHomeAction(
     revalidatePath("/admin/performances");
     return {};
   } catch (e) {
+    if (isNextRedirect(e)) throw e;
     return fail(e instanceof Error ? e.message : "반영에 실패했습니다.");
   }
 }
@@ -623,6 +625,7 @@ export async function applyPerformancePinAction(
     revalidatePath("/admin/performances");
     return {};
   } catch (e) {
+    if (isNextRedirect(e)) throw e;
     return fail(e instanceof Error ? e.message : "반영에 실패했습니다.");
   }
 }
@@ -691,6 +694,7 @@ export async function applyPressHomeAction(
     revalidatePath("/admin/press");
     return {};
   } catch (e) {
+    if (isNextRedirect(e)) throw e;
     return fail(e instanceof Error ? e.message : "반영에 실패했습니다.");
   }
 }
@@ -729,6 +733,7 @@ export async function applyPressPinAction(
     revalidatePath("/admin/press");
     return {};
   } catch (e) {
+    if (isNextRedirect(e)) throw e;
     return fail(e instanceof Error ? e.message : "반영에 실패했습니다.");
   }
 }
@@ -857,6 +862,7 @@ export async function applyNoticeHomeAction(
     revalidatePath("/admin/notices");
     return {};
   } catch (e) {
+    if (isNextRedirect(e)) throw e;
     return fail(e instanceof Error ? e.message : "반영에 실패했습니다.");
   }
 }
@@ -895,6 +901,7 @@ export async function applyNoticePinAction(
     revalidatePath("/admin/notices");
     return {};
   } catch (e) {
+    if (isNextRedirect(e)) throw e;
     return fail(e instanceof Error ? e.message : "반영에 실패했습니다.");
   }
 }

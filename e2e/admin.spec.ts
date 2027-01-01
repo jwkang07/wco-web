@@ -70,3 +70,16 @@ test("로그인 실패가 반복되면 시도 횟수 제한 안내가 나온다"
   }
   await expect(page.getByText("시도 횟수가 많습니다")).toBeVisible();
 });
+
+// 환경변수 계정은 지정된 아이디로만 로그인 (비밀번호가 맞아도 다른 아이디는 거부)
+test("환경변수 비밀번호로 다른 아이디는 로그인되지 않는다", async ({ page }) => {
+  test.skip(!adminPass, "E2E_ADMIN_PASSWORD 미설정");
+  await page.goto("/admin", { waitUntil: "networkidle" });
+  await page.locator("#username").fill("someone-else");
+  await page.locator("#password").fill(adminPass!);
+  await Promise.all([
+    page.waitForResponse((res) => res.request().method() === "POST"),
+    page.locator('button[type="submit"]').click(),
+  ]);
+  await expect(page.getByText("아이디 또는 비밀번호가 올바르지 않습니다.")).toBeVisible();
+});

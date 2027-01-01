@@ -32,10 +32,11 @@ export function verifyAdminPassword(password: string) {
   return timingSafeEqualString(password, expected);
 }
 
+/** 환경변수 계정 아이디 확인 — ADMIN_USERNAME 미설정이면 "admin" 만 허용, 대소문자 무시 */
 export function verifyAdminUsername(username: string) {
-  const expected = process.env.ADMIN_USERNAME?.trim();
-  if (!expected) return true;
-  return timingSafeEqualString(username.trim(), expected);
+  const user = username.trim().toLowerCase();
+  if (!user) return false;
+  return timingSafeEqualString(user, getConfiguredAdminUsername().toLowerCase());
 }
 
 function toBase64Url(buffer: ArrayBuffer | Uint8Array) {
