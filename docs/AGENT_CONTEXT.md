@@ -20,7 +20,7 @@
 | 단원 | `/musicians` | `/admin/musicians` | |
 | 공연문의 | `/contact` | `/admin/inquiries` | 시스템 메일 발송 없음 |
 | FAQ | (공개 페이지 없음) | `/admin/faqs` | 관리자 CMS만. `/contact` FAQ·JSON-LD 미노출 |
-| 관리자 관리 | — | `/admin/admins` | `admins` 테이블. 로그인 계정 등록·수정·허용/차단·삭제 (§6-1) |
+| 관리자 관리 | — | `/admin/admins` | `admins` 테이블. 나무말미 관리자관리와 동일 UI. 삭제=로그인차단 (§6-1) |
 
 상위 메뉴 클릭 시 **허브가 아니라 첫 하위**로 이동:
 
@@ -127,7 +127,10 @@ FAQ
 ### 6-1. 관리자 계정 · 로그인 (2027-01-01)
 
 - 로그인 판단 (`lib/admin-credentials.ts`): **admins에 같은 아이디가 있으면 DB만** 사용 (`is_active` + scrypt 해시). DB에 없는 아이디거나 DB 조회 불가(CI)면 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 환경변수 계정으로 폴백
-- 해시: `lib/admin-password.ts` — `scrypt$N$r$p$salt$hash`. 규칙은 나무말미와 동일 (비밀번호: 영문 소문자·숫자·특수문자 8~16자, 아이디: 영문 소문자·숫자·_ 3~30자)
+- 해시: `lib/admin-password.ts` — `scrypt$N$r$p$salt$hash` (서버 전용)
+- 입력 규칙: `lib/admin-account-rules.ts` (브라우저·서버 공용, 나무말미 `lib/admin-account.ts`와 동일 문구·정규식) — 아이디 영문·숫자·_ 3~30자, 비밀번호 영문 소문자·숫자·특수문자 8~16자, 이메일·휴대전화 필수
+- UI: `components/admin/AdminAccountListClient.tsx`(구분 이름/아이디 검색) · `AdminAccountFormClient.tsx`(입력칸 `max-w-md`, 아이디 중복확인 필수, 수정 시 이름·아이디 변경 불가, 로그인여부는 수정 화면에만) — 나무말미 동명 컴포넌트와 동일 구성
+- **삭제 = 로그인차단** (물리 삭제 없음, 나무말미와 동일). 계정 row·작업 이력은 남음
 - 로그인차단 시 기존 세션도 즉시 종료: `requireAdminSession` → `/admin/session-expired`(쿠키 삭제) → 로그인 `?reason=blocked`
 - 보호: 본인 계정 차단·삭제 불가, 로그인허용 계정이 마지막 1개면 차단·삭제 불가
 - 로그인 시도 제한: IP+아이디 15분 8회 / IP 24회 (메모리, 나무말미와 동일)
