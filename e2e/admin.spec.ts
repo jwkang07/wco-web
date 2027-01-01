@@ -8,6 +8,9 @@ test("관리자 로그인 화면이 렌더된다", async ({ page }) => {
   await expect(page.locator("#username")).toBeVisible();
   await expect(page.locator("#password")).toBeVisible();
   await expect(page.locator('button[type="submit"]')).toBeVisible();
+  // 계정 정보가 HTML에 미리 채워져 노출되지 않아야 한다
+  await expect(page.locator("#username")).toHaveValue("");
+  await expect(page.locator("#password")).toHaveValue("");
 });
 
 test("비로그인 상태로 관리자 목록에 가면 로그인으로 보낸다", async ({ page }) => {

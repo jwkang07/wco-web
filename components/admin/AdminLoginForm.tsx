@@ -3,7 +3,6 @@
 import { useActionState } from "react";
 import { AdminFormFeedback } from "@/components/admin/AdminFormFeedback";
 import { adminLoginAction, type AdminLoginState } from "@/app/admin/actions";
-import { ADMIN_LOGIN_DEFAULTS } from "@/lib/admin-credentials";
 import type { AdminFeedback } from "@/lib/admin-ui-messages";
 
 const initial: AdminLoginState = {};
@@ -31,7 +30,6 @@ export function AdminLoginForm({ nextPath }: { nextPath: string }) {
           name="username"
           autoComplete="username"
           required
-          defaultValue={ADMIN_LOGIN_DEFAULTS.username}
           className="mt-1.5 w-full rounded border border-black/15 px-3 py-2 text-sm outline-none focus:border-[#5a554c]"
         />
       </div>
@@ -45,7 +43,6 @@ export function AdminLoginForm({ nextPath }: { nextPath: string }) {
           type="password"
           autoComplete="current-password"
           required
-          defaultValue={ADMIN_LOGIN_DEFAULTS.password}
           className="mt-1.5 w-full rounded border border-black/15 px-3 py-2 text-sm outline-none focus:border-[#5a554c]"
         />
       </div>
