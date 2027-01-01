@@ -246,7 +246,34 @@ DSN이 없으면 아무것도 전송하지 않는다(로컬·CI 기본).
 
 ---
 
-## 12. 관련 문서
+## 12. DB 백업 · 복구
+
+Supabase 무료 플랜은 내려받을 수 있는 자동 백업이 없으므로 **월 1회 + 큰 작업(스키마 변경·일괄 수정) 전**에 수동 백업한다.
+
+```bash
+npm run backup:db                  # DB(public 전체 테이블) + Storage 이미지
+npm run backup:db -- --no-storage  # DB만
+```
+
+- 결과: `backups/<YYYYMMDD-HHmmss>/` — `manifest.json`(행 수·파일 수·커밋), `db/<table>.json`, `storage/<bucket>/…`, `schema.sql` 사본
+- `backups/` 는 `.gitignore` — **문의자 개인정보·관리자 비밀번호 해시가 들어 있으므로 커밋·메신저 공유 금지**. 보관은 개인 클라우드 등 접근이 제한된 곳
+- 모든 테이블을 한 트랜잭션(REPEATABLE READ)으로 읽어 같은 시점 기준
+
+복구 (`scripts/restore-db.mjs`) — **기본은 미리보기**, `--yes` 일 때만 변경:
+
+```bash
+npm run restore:db -- backups/20270102-010438                        # 전체 미리보기 (변경 없음)
+npm run restore:db -- backups/20270102-010438 --tables notices --yes # 공지만 복구
+npm run restore:db -- backups/20270102-010438 --storage --yes        # 이미지 포함 전체 복구
+```
+
+- 미리보기: 테이블별 "백업에만 있음(삭제된 행) · 내용 다름(수정된 행) · 현재에만 있음(백업 이후 생긴 행)"
+- `--yes`: 한 트랜잭션에서 기본키 기준 upsert. 실패하면 전부 되돌림. **"현재에만 있음" 행은 지우지 않음**
+- 관리자 로그인허용 0명 방지 트리거는 그대로 동작 (백업에 로그인허용 계정이 있으면 문제 없음)
+- 다른 DB(예: 테스트 DB)로 복구: `RESTORE_DATABASE_URL` / `RESTORE_SUPABASE_URL` / `RESTORE_SUPABASE_SERVICE_ROLE_KEY`
+- 리허설(2027-01-02): FAQ 1행 수정·1행 삭제 → 미리보기에서 감지 → `--yes`로 원상 복구 확인
+
+## 13. 관련 문서
 
 | 문서 | 위치 |
 |------|------|
