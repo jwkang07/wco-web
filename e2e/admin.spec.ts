@@ -29,7 +29,7 @@ const adminPass = process.env.E2E_ADMIN_PASSWORD;
 test("로그인 후 공지 목록에 진입한다", async ({ page }) => {
   test.skip(!adminUser || !adminPass, "E2E_ADMIN_USERNAME/PASSWORD 미설정");
 
-  // 폼에 기본값이 미리 채워져 있어, 하이드레이션 전에 입력하면 덮어써질 수 있음
+  // 하이드레이션 전에 입력하면 값이 덮어써질 수 있어 networkidle 까지 대기
   await page.goto("/admin", { waitUntil: "networkidle" });
   await page.locator("#username").fill(adminUser!);
   await page.locator("#password").fill(adminPass!);
@@ -43,4 +43,19 @@ test("로그인 후 공지 목록에 진입한다", async ({ page }) => {
   await expect(page).not.toHaveURL(/\/login/);
   // DB 미연결(CI)이면 목록 대신 로드 실패 안내가 나오므로 제목으로 진입만 확인
   await expect(page.getByRole("heading", { name: "공지사항" })).toBeVisible();
+});
+
+// 같은 IP·아이디로 15분에 8회 초과 실패하면 차단 (나무말미와 동일 기준)
+test("로그인 실패가 반복되면 시도 횟수 제한 안내가 나온다", async ({ page }) => {
+  await page.goto("/admin", { waitUntil: "networkidle" });
+  for (let i = 0; i < 9; i += 1) {
+    await page.locator("#username").fill("e2e-rate-limit-probe");
+    await page.locator("#password").fill("wrong-password");
+    // 직전 오류 문구가 남아 있으므로 서버 응답(POST)을 기다려 한 번씩 확실히 제출
+    await Promise.all([
+      page.waitForResponse((res) => res.request().method() === "POST"),
+      page.locator('button[type="submit"]').click(),
+    ]);
+  }
+  await expect(page.getByText("시도 횟수가 많습니다")).toBeVisible();
 });
