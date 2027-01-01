@@ -46,9 +46,13 @@ export const adminNav: AdminNavItem[] = [
     href: adminPath("/faqs"),
   },
   {
+    label: "관리자 관리",
+    href: adminPath("/admins"),
+    spacedBefore: true,
+  },
+  {
     label: "작업 이력",
     href: adminPath("/audit"),
-    spacedBefore: true,
   },
 ];
 

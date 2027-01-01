@@ -8,6 +8,7 @@ import {
   createAdminSessionToken,
   getAdminCookieOptions,
   getConfiguredAdminUsername,
+  readAdminSession,
 } from "@/lib/admin-auth";
 import { authenticateAdmin } from "@/lib/admin-credentials";
 import { ADMIN_HOME_HREF } from "@/lib/admin-nav";
@@ -85,7 +86,8 @@ export async function adminLoginAction(
 
 export async function adminLogoutAction() {
   const jar = await cookies();
-  const username = getConfiguredAdminUsername();
+  const session = await readAdminSession(jar.get(ADMIN_COOKIE_NAME)?.value);
+  const username = session?.username ?? getConfiguredAdminUsername();
   jar.set(ADMIN_COOKIE_NAME, "", { ...getAdminCookieOptions(0), maxAge: 0 });
   await writeAuditLog({
     adminUsername: username,

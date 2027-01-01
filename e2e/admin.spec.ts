@@ -43,6 +43,13 @@ test("로그인 후 공지 목록에 진입한다", async ({ page }) => {
   await expect(page).not.toHaveURL(/\/login/);
   // DB 미연결(CI)이면 목록 대신 로드 실패 안내가 나오므로 제목으로 진입만 확인
   await expect(page.getByRole("heading", { name: "공지사항" })).toBeVisible();
+
+  // 관리자 관리 — 메뉴 진입·등록 폼 (DB 미연결이면 목록 대신 로드 실패 안내)
+  await page.getByRole("link", { name: "관리자 관리" }).click();
+  await expect(page.getByRole("heading", { name: "관리자 관리" })).toBeVisible();
+  await page.goto("/admin/admins/new");
+  await expect(page.getByRole("heading", { name: "관리자 등록" })).toBeVisible();
+  await expect(page.locator('input[name="password_confirm"]')).toBeVisible();
 });
 
 // 같은 IP·아이디로 15분에 8회 초과 실패하면 차단 (나무말미와 동일 기준)

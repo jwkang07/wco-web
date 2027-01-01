@@ -41,6 +41,11 @@ export const ADMIN_LIMITS = {
   inquiry: {
     memo: 2000,
   },
+  adminAccount: {
+    name: 40,
+    email: 80,
+    phone: 15,
+  },
 } as const;
 
 export function adminTooLong(label: string, max: number): string {
