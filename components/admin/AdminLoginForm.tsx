@@ -16,25 +16,26 @@ export function AdminLoginForm({ nextPath }: { nextPath: string }) {
   return (
     <form
       action={action}
-      className="mx-auto w-full max-w-sm space-y-4 rounded border border-black/10 bg-white p-6 shadow-sm"
+      className="space-y-5"
       noValidate
     >
       <input type="hidden" name="next" value={nextPath} />
       <AdminFormFeedback feedback={feedback} />
       <div>
-        <label className="text-sm font-semibold" htmlFor="username">
+        <label className="text-sm font-semibold text-[#2b2a28]" htmlFor="username">
           아이디
         </label>
         <input
           id="username"
           name="username"
           autoComplete="username"
+          placeholder="아이디를 입력하세요"
           required
-          className="mt-1.5 w-full rounded border border-black/15 px-3 py-2 text-sm outline-none focus:border-[#5a554c]"
+          className="mt-1.5 w-full rounded border border-black/15 bg-white px-3 py-2.5 text-sm outline-none transition placeholder:text-[#b5b1aa] focus:border-[#5a554c] focus:ring-2 focus:ring-[#5a554c]/15"
         />
       </div>
       <div>
-        <label className="text-sm font-semibold" htmlFor="password">
+        <label className="text-sm font-semibold text-[#2b2a28]" htmlFor="password">
           비밀번호
         </label>
         <input
@@ -42,14 +43,15 @@ export function AdminLoginForm({ nextPath }: { nextPath: string }) {
           name="password"
           type="password"
           autoComplete="current-password"
+          placeholder="비밀번호를 입력하세요"
           required
-          className="mt-1.5 w-full rounded border border-black/15 px-3 py-2 text-sm outline-none focus:border-[#5a554c]"
+          className="mt-1.5 w-full rounded border border-black/15 bg-white px-3 py-2.5 text-sm outline-none transition placeholder:text-[#b5b1aa] focus:border-[#5a554c] focus:ring-2 focus:ring-[#5a554c]/15"
         />
       </div>
       <button
         type="submit"
         disabled={pending}
-        className="w-full rounded bg-[#5a554c] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-60"
+        className="mt-1 w-full rounded bg-[#5a554c] px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#4a463f] disabled:opacity-60"
       >
         {pending ? "로그인 중…" : "로그인"}
       </button>
