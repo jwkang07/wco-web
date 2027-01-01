@@ -36,20 +36,3 @@ export async function verifyAdminPasswordHash(password: string, stored: string) 
     return false;
   }
 }
-
-/** 영문 소문자·숫자·특수문자(!@#$%^&*) 각 1자 이상, 8~16자 (나무말미와 동일) */
-export const ADMIN_PASSWORD_RULE = "영문 소문자, 숫자, 특수문자(!@#$%^&*) 포함 8~16자";
-
-export function isValidAdminPassword(password: string) {
-  return (
-    /^[a-z0-9!@#$%^&*]{8,16}$/.test(password) &&
-    /[a-z]/.test(password) &&
-    /[0-9]/.test(password) &&
-    /[!@#$%^&*]/.test(password)
-  );
-}
-
-/** 영문 소문자·숫자·_ 3~30자 */
-export function isValidAdminUsername(username: string) {
-  return /^[a-z0-9_]{3,30}$/.test(username);
-}

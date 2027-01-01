@@ -1,38 +1,39 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-import type { AdminFormActionState } from "@/components/admin/AdminActionForm";
 import { writeAuditLog } from "@/lib/admin-audit";
-import { ADMIN_LIMITS, adminTooLong } from "@/lib/admin-field-limits";
-import { adminPleaseEnter } from "@/lib/admin-form-focus";
+import { ADMIN_LIMITS } from "@/lib/admin-field-limits";
 import {
-  ADMIN_PASSWORD_RULE,
-  hashAdminPassword,
+  ADMIN_PASSWORD_RULE_MESSAGE,
+  isValidAdminEmail,
   isValidAdminPassword,
+  isValidAdminPhone,
   isValidAdminUsername,
-} from "@/lib/admin-password";
-import { adminPath } from "@/lib/admin-path";
+} from "@/lib/admin-account-rules";
+import { hashAdminPassword } from "@/lib/admin-password";
 import { requireAdminSession } from "@/lib/admin-session";
-import { isValidEmail, isValidPhone, sanitizePlainLine } from "@/lib/sanitize";
+import { sanitizePlainLine } from "@/lib/sanitize";
 import { createServiceClient } from "@/lib/supabase/admin";
 
-function str(formData: FormData, key: string) {
-  return String(formData.get(key) ?? "");
-}
+export type AdminAccountActionResult =
+  | { ok: true }
+  | { ok: false; error: string; fieldId?: string };
 
-function fail(message: string, fieldId?: string): AdminFormActionState {
-  return { error: message, fieldId };
-}
+export type AdminAccountInput = {
+  /** 수정 시에만 */
+  id?: string;
+  name: string;
+  username: string;
+  password: string;
+  passwordConfirm: string;
+  email: string;
+  phone: string;
+  /** 수정 시에만 (등록은 항상 로그인허용) */
+  isActive?: boolean;
+};
 
-function isNextRedirect(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "digest" in error &&
-    typeof (error as { digest?: unknown }).digest === "string" &&
-    String((error as { digest: string }).digest).startsWith("NEXT_REDIRECT")
-  );
+function fail(error: string, fieldId?: string): AdminAccountActionResult {
+  return { ok: false, error, fieldId };
 }
 
 /** 로그인허용 계정이 이 계정 하나뿐인지 */
@@ -43,61 +44,68 @@ async function isLastActiveAccount(id: string) {
   return ids.length <= 1 && ids.includes(id);
 }
 
+async function isUsernameTaken(username: string) {
+  const sb = createServiceClient();
+  const { data } = await sb
+    .from("admins")
+    .select("id")
+    .eq("username", username)
+    .maybeSingle();
+  return Boolean(data);
+}
+
+/** 아이디 중복확인 */
+export async function checkAdminUsernameAction(
+  rawUsername: string,
+): Promise<AdminAccountActionResult> {
+  await requireAdminSession();
+  const username = rawUsername.trim();
+  if (!username) return fail("아이디를 입력해주세요.", "admin-username");
+  if (!isValidAdminUsername(username)) {
+    return fail("아이디는 영문·숫자·밑줄(_) 3~30자로 입력해주세요.", "admin-username");
+  }
+  if (await isUsernameTaken(username)) {
+    return fail("이미 사용 중인 아이디입니다.", "admin-username");
+  }
+  return { ok: true };
+}
+
 export async function saveAdminAccountAction(
-  _prev: AdminFormActionState,
-  formData: FormData,
-): Promise<AdminFormActionState> {
+  input: AdminAccountInput,
+): Promise<AdminAccountActionResult> {
   try {
     const session = await requireAdminSession();
-    const id = sanitizePlainLine(str(formData, "id"), 80);
-    const isNew = !id;
     const L = ADMIN_LIMITS.adminAccount;
+    const id = sanitizePlainLine(input.id ?? "", 80);
+    const isNew = !id;
 
-    const name = sanitizePlainLine(str(formData, "display_name"), L.name);
-    if (!name) return fail(adminPleaseEnter("이름"), "field-name");
-    if (str(formData, "display_name").trim().length > L.name) {
-      return fail(adminTooLong("이름", L.name), "field-name");
-    }
-
-    const username = str(formData, "username").trim().toLowerCase();
-    if (isNew) {
-      if (!username) return fail(adminPleaseEnter("아이디"), "field-username");
-      if (!isValidAdminUsername(username)) {
-        return fail("아이디는 영문 소문자·숫자·_ 3~30자로 입력해 주세요.", "field-username");
-      }
-    }
-
-    const password = str(formData, "password");
-    const passwordConfirm = str(formData, "password_confirm");
-    if (isNew && !password) return fail(adminPleaseEnter("비밀번호"), "field-password");
-    if (password) {
+    const password = input.password ?? "";
+    if (isNew || password || input.passwordConfirm) {
       if (!isValidAdminPassword(password)) {
-        return fail(`비밀번호는 ${ADMIN_PASSWORD_RULE}로 입력해 주세요.`, "field-password");
+        return fail(ADMIN_PASSWORD_RULE_MESSAGE, "admin-password");
       }
-      if (password !== passwordConfirm) {
-        return fail("비밀번호확인이 일치하지 않습니다.", "field-password-confirm");
+      if (password !== input.passwordConfirm) {
+        return fail("비밀번호가 일치하지 않습니다.", "admin-password-confirm");
       }
     }
 
-    const email = sanitizePlainLine(str(formData, "email"), L.email);
-    if (email && !isValidEmail(email)) {
-      return fail("올바른 이메일을 입력해 주세요.", "field-email");
-    }
-    const phone = sanitizePlainLine(str(formData, "phone"), L.phone);
-    if (phone && !isValidPhone(phone)) {
-      return fail("휴대전화번호는 숫자와 - 만 입력해 주세요.", "field-phone");
+    const email = sanitizePlainLine(input.email ?? "", L.email);
+    if (!email) return fail("이메일을 입력해주세요.", "admin-email");
+    if (!isValidAdminEmail(email)) return fail("이메일 형식이 올바르지 않습니다.", "admin-email");
+    const phone = sanitizePlainLine(input.phone ?? "", L.phone);
+    if (!phone) return fail("휴대전화번호를 입력해주세요.", "admin-phone");
+    if (!isValidAdminPhone(phone)) {
+      return fail("휴대전화번호 형식이 올바르지 않습니다.", "admin-phone");
     }
 
-    const isActive = str(formData, "is_active") !== "false";
     const sb = createServiceClient();
 
     if (isNew) {
-      const { data: dup } = await sb
-        .from("admins")
-        .select("id")
-        .eq("username", username)
-        .maybeSingle();
-      if (dup) return fail("이미 사용 중인 아이디입니다.", "field-username");
+      const name = sanitizePlainLine(input.name ?? "", L.name);
+      if (!name) return fail("이름을 입력해주세요.", "admin-name");
+      const check = await checkAdminUsernameAction(input.username ?? "");
+      if (!check.ok) return check;
+      const username = input.username.trim();
 
       const { data, error } = await sb
         .from("admins")
@@ -107,7 +115,7 @@ export async function saveAdminAccountAction(
           password_hash: await hashAdminPassword(password),
           email,
           phone,
-          is_active: isActive,
+          is_active: true,
         })
         .select("id")
         .single();
@@ -126,17 +134,18 @@ export async function saveAdminAccountAction(
         .eq("id", id)
         .maybeSingle();
       if (!current) return fail("관리자를 찾을 수 없습니다.");
+      const isActive = input.isActive !== false;
       if (!isActive && current.is_active) {
         if (current.username === session.username) {
-          return fail("본인 계정은 로그인차단할 수 없습니다.", "field-status");
+          return fail("본인 계정은 로그인차단할 수 없습니다.", "admin-login-status");
         }
         if (await isLastActiveAccount(id)) {
-          return fail("로그인허용 관리자가 최소 1명은 있어야 합니다.", "field-status");
+          return fail("로그인허용 관리자가 최소 1명은 있어야 합니다.", "admin-login-status");
         }
       }
 
+      // 이름·아이디는 수정 불가 (나무말미와 동일)
       const payload: Record<string, unknown> = {
-        display_name: name,
         email,
         phone,
         is_active: isActive,
@@ -155,38 +164,47 @@ export async function saveAdminAccountAction(
     }
 
     revalidatePath("/admin/admins");
-    redirect(adminPath("/admins"));
+    return { ok: true };
   } catch (e) {
-    if (isNextRedirect(e)) throw e;
     return fail(e instanceof Error ? e.message : "저장에 실패했습니다.");
   }
 }
 
-export async function deleteAdminAccountAction(formData: FormData) {
-  const session = await requireAdminSession();
-  const id = sanitizePlainLine(str(formData, "id"), 80);
-  const sb = createServiceClient();
-  const { data: current } = await sb
-    .from("admins")
-    .select("username")
-    .eq("id", id)
-    .maybeSingle();
-  if (!current) throw new Error("관리자를 찾을 수 없습니다.");
-  if (current.username === session.username) {
-    throw new Error("본인 계정은 삭제할 수 없습니다.");
+/** 삭제 = 로그인 차단 (물리 삭제 없음, 나무말미와 동일) */
+export async function blockAdminAccountAction(
+  rawId: string,
+): Promise<AdminAccountActionResult> {
+  try {
+    const session = await requireAdminSession();
+    const id = sanitizePlainLine(rawId, 80);
+    const sb = createServiceClient();
+    const { data: current } = await sb
+      .from("admins")
+      .select("username")
+      .eq("id", id)
+      .maybeSingle();
+    if (!current) return fail("관리자를 찾을 수 없습니다.");
+    if (current.username === session.username) {
+      return fail("본인 계정은 삭제(로그인차단)할 수 없습니다.");
+    }
+    if (await isLastActiveAccount(id)) {
+      return fail("로그인허용 관리자가 최소 1명은 있어야 합니다.");
+    }
+    const { error } = await sb
+      .from("admins")
+      .update({ is_active: false, updated_at: new Date().toISOString() })
+      .eq("id", id);
+    if (error) return fail(error.message);
+    await writeAuditLog({
+      adminUsername: session.username,
+      action: "status",
+      entityType: "admins",
+      entityId: id,
+      summary: `관리자 로그인차단 (${current.username})`,
+    });
+    revalidatePath("/admin/admins");
+    return { ok: true };
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "처리에 실패했습니다.");
   }
-  if (await isLastActiveAccount(id)) {
-    throw new Error("로그인허용 관리자가 최소 1명은 있어야 합니다.");
-  }
-  const { error } = await sb.from("admins").delete().eq("id", id);
-  if (error) throw new Error(error.message);
-  await writeAuditLog({
-    adminUsername: session.username,
-    action: "delete",
-    entityType: "admins",
-    entityId: id,
-    summary: `관리자 삭제 (${current.username})`,
-  });
-  revalidatePath("/admin/admins");
-  redirect(adminPath("/admins"));
 }
