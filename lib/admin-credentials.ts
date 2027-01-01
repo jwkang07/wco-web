@@ -16,12 +16,6 @@ export type AdminAuthResult =
   | { ok: true; username: string }
   | { ok: false; error: string };
 
-/** 로컬·1차 운영용 로그인 폼 기본값 (DB 전환 시 제거 가능) */
-export const ADMIN_LOGIN_DEFAULTS = {
-  username: "admin",
-  password: "admin123!",
-} as const;
-
 export async function authenticateAdmin(
   username: string,
   password: string,
