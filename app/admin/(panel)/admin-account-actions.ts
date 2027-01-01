@@ -1,6 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import {
+  ADMIN_DB_UNAVAILABLE_MESSAGE,
+  normalizeAdminUsername,
+} from "@/lib/admin-accounts";
 import { writeAuditLog } from "@/lib/admin-audit";
 import { ADMIN_LIMITS } from "@/lib/admin-field-limits";
 import {
@@ -36,21 +40,41 @@ function fail(error: string, fieldId?: string): AdminAccountActionResult {
   return { ok: false, error, fieldId };
 }
 
-/** 로그인허용 계정이 이 계정 하나뿐인지 */
+const LAST_ACTIVE_MESSAGE = "로그인허용 관리자가 최소 1명은 있어야 합니다.";
+
+function isNextRedirect(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "digest" in error &&
+    typeof (error as { digest?: unknown }).digest === "string" &&
+    String((error as { digest: string }).digest).startsWith("NEXT_REDIRECT")
+  );
+}
+
+/** DB 트리거(supabase/alter-admins-active-guard.sql)가 마지막 로그인허용 계정 변경을 거부한 경우 */
+function isLastActiveGuardError(message: string | undefined) {
+  return Boolean(message?.includes("ADMINS_LAST_ACTIVE"));
+}
+
+/** 로그인허용 계정이 이 계정 하나뿐인지 — 조회 실패 시 예외 (최종 보장은 DB 트리거) */
 async function isLastActiveAccount(id: string) {
   const sb = createServiceClient();
-  const { data } = await sb.from("admins").select("id").eq("is_active", true);
+  const { data, error } = await sb.from("admins").select("id").eq("is_active", true);
+  if (error) throw new Error(ADMIN_DB_UNAVAILABLE_MESSAGE);
   const ids = (data ?? []).map((r) => String(r.id));
   return ids.length <= 1 && ids.includes(id);
 }
 
+/** 조회 실패 시 예외 — 중복 없음으로 오판하지 않음 */
 async function isUsernameTaken(username: string) {
   const sb = createServiceClient();
-  const { data } = await sb
+  const { data, error } = await sb
     .from("admins")
     .select("id")
     .eq("username", username)
     .maybeSingle();
+  if (error) throw new Error(ADMIN_DB_UNAVAILABLE_MESSAGE);
   return Boolean(data);
 }
 
@@ -59,13 +83,17 @@ export async function checkAdminUsernameAction(
   rawUsername: string,
 ): Promise<AdminAccountActionResult> {
   await requireAdminSession();
-  const username = rawUsername.trim();
+  const username = normalizeAdminUsername(rawUsername);
   if (!username) return fail("아이디를 입력해주세요.", "admin-username");
   if (!isValidAdminUsername(username)) {
     return fail("아이디는 영문·숫자·밑줄(_) 3~30자로 입력해주세요.", "admin-username");
   }
-  if (await isUsernameTaken(username)) {
-    return fail("이미 사용 중인 아이디입니다.", "admin-username");
+  try {
+    if (await isUsernameTaken(username)) {
+      return fail("이미 사용 중인 아이디입니다.", "admin-username");
+    }
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : ADMIN_DB_UNAVAILABLE_MESSAGE, "admin-username");
   }
   return { ok: true };
 }
@@ -105,7 +133,7 @@ export async function saveAdminAccountAction(
       if (!name) return fail("이름을 입력해주세요.", "admin-name");
       const check = await checkAdminUsernameAction(input.username ?? "");
       if (!check.ok) return check;
-      const username = input.username.trim();
+      const username = normalizeAdminUsername(input.username);
 
       const { data, error } = await sb
         .from("admins")
@@ -128,11 +156,12 @@ export async function saveAdminAccountAction(
         summary: `관리자 등록 (${username})`,
       });
     } else {
-      const { data: current } = await sb
+      const { data: current, error: currentError } = await sb
         .from("admins")
         .select("username, is_active")
         .eq("id", id)
         .maybeSingle();
+      if (currentError) return fail(ADMIN_DB_UNAVAILABLE_MESSAGE);
       if (!current) return fail("관리자를 찾을 수 없습니다.");
       const isActive = input.isActive !== false;
       if (!isActive && current.is_active) {
@@ -140,7 +169,7 @@ export async function saveAdminAccountAction(
           return fail("본인 계정은 로그인차단할 수 없습니다.", "admin-login-status");
         }
         if (await isLastActiveAccount(id)) {
-          return fail("로그인허용 관리자가 최소 1명은 있어야 합니다.", "admin-login-status");
+          return fail(LAST_ACTIVE_MESSAGE, "admin-login-status");
         }
       }
 
@@ -153,7 +182,12 @@ export async function saveAdminAccountAction(
       };
       if (password) payload.password_hash = await hashAdminPassword(password);
       const { error } = await sb.from("admins").update(payload).eq("id", id);
-      if (error) return fail(error.message);
+      if (error) {
+        return fail(
+          isLastActiveGuardError(error.message) ? LAST_ACTIVE_MESSAGE : error.message,
+          "admin-login-status",
+        );
+      }
       await writeAuditLog({
         adminUsername: session.username,
         action: "update",
@@ -166,6 +200,7 @@ export async function saveAdminAccountAction(
     revalidatePath("/admin/admins");
     return { ok: true };
   } catch (e) {
+    if (isNextRedirect(e)) throw e;
     return fail(e instanceof Error ? e.message : "저장에 실패했습니다.");
   }
 }
@@ -178,23 +213,24 @@ export async function blockAdminAccountAction(
     const session = await requireAdminSession();
     const id = sanitizePlainLine(rawId, 80);
     const sb = createServiceClient();
-    const { data: current } = await sb
+    const { data: current, error: currentError } = await sb
       .from("admins")
       .select("username")
       .eq("id", id)
       .maybeSingle();
+    if (currentError) return fail(ADMIN_DB_UNAVAILABLE_MESSAGE);
     if (!current) return fail("관리자를 찾을 수 없습니다.");
     if (current.username === session.username) {
       return fail("본인 계정은 삭제(로그인차단)할 수 없습니다.");
     }
     if (await isLastActiveAccount(id)) {
-      return fail("로그인허용 관리자가 최소 1명은 있어야 합니다.");
+      return fail(LAST_ACTIVE_MESSAGE);
     }
     const { error } = await sb
       .from("admins")
       .update({ is_active: false, updated_at: new Date().toISOString() })
       .eq("id", id);
-    if (error) return fail(error.message);
+    if (error) return fail(isLastActiveGuardError(error.message) ? LAST_ACTIVE_MESSAGE : error.message);
     await writeAuditLog({
       adminUsername: session.username,
       action: "status",
@@ -205,6 +241,7 @@ export async function blockAdminAccountAction(
     revalidatePath("/admin/admins");
     return { ok: true };
   } catch (e) {
+    if (isNextRedirect(e)) throw e;
     return fail(e instanceof Error ? e.message : "처리에 실패했습니다.");
   }
 }

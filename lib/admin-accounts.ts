@@ -1,6 +1,8 @@
 /**
  * 관리자 계정(admins 테이블) 조회 — 서버 전용.
- * DB 미연결(CI 등)이면 null 을 돌려 환경변수 계정으로 폴백한다.
+ *
+ * DB가 설정돼 있는데 조회가 실패하면 "error" 를 돌려 인증·작업을 거부한다(fail-closed).
+ * DB 자체가 설정되지 않은 환경(CI 등)만 "unconfigured" 로 환경변수 계정 폴백을 허용한다.
  */
 import { createServiceClient } from "@/lib/supabase/admin";
 
@@ -16,26 +18,54 @@ export type AdminAccountRow = {
   updated_at: string;
 };
 
-/** 없으면 null, DB 조회 불가면 undefined */
-export async function findAdminAccount(
-  username: string,
-): Promise<AdminAccountRow | null | undefined> {
+export type AdminAccountLookup =
+  | { status: "found"; row: AdminAccountRow }
+  | { status: "missing" }
+  | { status: "unconfigured" }
+  | { status: "error" };
+
+export const ADMIN_DB_UNAVAILABLE_MESSAGE =
+  "일시적인 오류로 관리자 계정을 확인할 수 없습니다. 잠시 후 다시 시도해 주세요.";
+
+/** 아이디는 대소문자 구분 없이 소문자로 통일 (등록·로그인·시드 공통) */
+export function normalizeAdminUsername(username: string) {
+  return username.trim().toLowerCase();
+}
+
+export function isAdminDbConfigured() {
+  return Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() &&
+      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
+  );
+}
+
+export async function findAdminAccount(username: string): Promise<AdminAccountLookup> {
+  if (!isAdminDbConfigured()) return { status: "unconfigured" };
   try {
     const sb = createServiceClient();
     const { data, error } = await sb
       .from("admins")
       .select("*")
-      .eq("username", username)
+      .eq("username", normalizeAdminUsername(username))
       .maybeSingle();
-    if (error) return undefined;
-    return (data as AdminAccountRow | null) ?? null;
+    if (error) return { status: "error" };
+    return data ? { status: "found", row: data as AdminAccountRow } : { status: "missing" };
   } catch {
-    return undefined;
+    return { status: "error" };
   }
 }
 
-/** DB에 등록된 계정이 로그인 차단 상태인지 (미등록·조회 불가면 false) */
-export async function isAdminAccountBlocked(username: string) {
-  const row = await findAdminAccount(username);
-  return Boolean(row && !row.is_active);
+/**
+ * 세션 주체의 현재 상태.
+ * - blocked: DB에 있고 로그인차단
+ * - ok: 로그인허용이거나 DB 미등록(환경변수 계정)·DB 미설정
+ * - error: DB 설정됨 + 조회 실패 → 호출 측에서 거부
+ */
+export async function getAdminAccountState(
+  username: string,
+): Promise<"ok" | "blocked" | "error"> {
+  const lookup = await findAdminAccount(username);
+  if (lookup.status === "error") return "error";
+  if (lookup.status === "found" && !lookup.row.is_active) return "blocked";
+  return "ok";
 }

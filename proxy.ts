@@ -1,5 +1,9 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
+import {
+  ADMIN_DB_UNAVAILABLE_MESSAGE,
+  getAdminAccountState,
+} from "@/lib/admin-accounts";
 import { ADMIN_COOKIE_NAME, readAdminSession } from "@/lib/admin-auth";
 import { ADMIN_HOME_HREF } from "@/lib/admin-nav";
 import {
@@ -85,6 +89,26 @@ export async function proxy(request: NextRequest) {
     login.pathname = `${adminBase}/login`;
     login.searchParams.set("next", pathname);
     return withAdminHeaders(NextResponse.redirect(login));
+  }
+
+  // 모든 관리자 요청(페이지·RSC 이동·Server Action)마다 로그인차단 여부 확인.
+  // 레이아웃은 클라이언트 이동 시 재사용되므로 여기서 막는다. session-expired 는 루프 방지로 제외
+  if (internalAdmin !== "/admin/session-expired") {
+    const state = await getAdminAccountState(session.username);
+    if (state === "blocked") {
+      const expired = request.nextUrl.clone();
+      expired.pathname = `${adminBase}/session-expired`;
+      expired.search = "";
+      return withAdminHeaders(NextResponse.redirect(expired));
+    }
+    if (state === "error") {
+      return withAdminHeaders(
+        new NextResponse(ADMIN_DB_UNAVAILABLE_MESSAGE, {
+          status: 503,
+          headers: { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "30" },
+        }),
+      );
+    }
   }
 
   return rewriteToInternal(request, internalAdmin);
