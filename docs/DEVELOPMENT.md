@@ -197,7 +197,16 @@ wco_web/
 
 ---
 
-## 11. CI · 스모크 E2E
+## 11. CI · 단위 테스트 · 스모크 E2E
+
+- Node 버전: `.nvmrc`(24) — Vercel 운영 런타임(24.x)과 같게. CI도 이 파일을 읽음
+- 단위 테스트: `npm run test:unit` — Node 내장 `node --test`(추가 의존성 없음), `tests/unit/*.test.mjs`. DB·서버 불필요.
+  대상: 계정 규칙, 비밀번호 해시, 세션 토큰(위조·만료·환경변수 아이디), 입력 정제, 관리자 경로, 서울 시간, 작업 이력 라벨.
+  `@/` 경로는 `tests/unit/alias-hooks.mjs`가 해석
+- 작업 이력 누락 검사: `npm run check:audit` — `app/admin/(panel)/**/*actions.ts`의 저장 기능이 `writeAuditLog`를 부르지 않으면 실패 (나무말미와 동일)
+- 새 메뉴에서 작업 이력을 남기면 `lib/admin-audit-labels.ts`에 한글 라벨도 추가 — 단위 테스트가 누락을 잡음
+
+### 기존 (스모크 E2E)
 
 ### CI (`.github/workflows/ci.yml`)
 

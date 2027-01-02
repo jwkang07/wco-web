@@ -406,7 +406,7 @@ export async function reorderHistoryAction(
   direction: "up" | "down",
 ): Promise<AdminFormActionState> {
   try {
-    await requireAdminSession();
+    const session = await requireAdminSession();
     const safeId = sanitizePlainLine(id, 80);
     if (!safeId) return fail("대상을 확인할 수 없습니다.");
     const sb = createServiceClient();
@@ -434,6 +434,13 @@ export async function reorderHistoryAction(
       .update({ sort_order: a.sort_order, updated_at: now })
       .eq("id", b.id);
     if (e2) return fail(e2.message);
+    await writeAuditLog({
+      adminUsername: session.username,
+      action: "update",
+      entityType: "histories",
+      entityId: String(a.id),
+      summary: `히스토리 순서 변경 (${direction === "up" ? "위로" : "아래로"})`,
+    });
     revalidatePath("/activities/history");
     revalidatePath("/admin/histories");
     return {};

@@ -54,6 +54,15 @@ test("로그인 후 공지 목록에 진입한다", async ({ page }) => {
   await page.goto("/admin/admins/new");
   await expect(page.locator("#admin-password-confirm")).toBeVisible();
   await expect(page.getByRole("button", { name: "중복확인" })).toBeVisible();
+
+  // 작업 이력 — 기간 구분(최근 7일·30일·전체). DB 미연결이면 로드 실패 안내
+  await page.goto("/admin/audit");
+  await expect(page.getByRole("heading", { name: "작업 이력" })).toBeVisible();
+  // 목록은 액션으로 비동기 조회 — 검색 조건 또는 로드 실패 안내 중 하나가 뜰 때까지 대기
+  await expect(page.getByLabel("기간").or(page.getByText("불러오지 못했습니다"))).toBeVisible();
+  if ((await page.getByText("불러오지 못했습니다").count()) === 0) {
+    await expect(page.getByLabel("기간").locator("option")).toHaveText(["최근 7일", "최근 30일", "전체"]);
+  }
 });
 
 // 같은 IP·아이디로 15분에 8회 초과 실패하면 차단 (나무말미와 동일 기준)

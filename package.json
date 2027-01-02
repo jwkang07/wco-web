@@ -12,6 +12,8 @@
     "start": "next start",
     "lint": "eslint . --max-warnings 0",
     "test:e2e": "playwright test",
+    "test:unit": "node --import ./tests/unit/alias-hooks.mjs --test \"tests/unit/**/*.test.mjs\"",
+    "check:audit": "node scripts/check-audit-coverage.mjs",
     "backup:db": "node scripts/backup-db.mjs",
     "restore:db": "node scripts/restore-db.mjs"
   },
