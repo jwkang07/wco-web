@@ -13,66 +13,70 @@ import {
   type AuditRange,
 } from "@/lib/admin-audit-labels";
 import { ADMIN_LIST_PAGE_SIZE } from "@/lib/admin-pagination";
-import {
-  adminEmptyListMessage,
-  adminEmptyLoadFailed,
-} from "@/lib/admin-ui-messages";
+import { adminEmptyLoadFailed, adminEmptySearch } from "@/lib/admin-ui-messages";
 import { formatSeoulDateTime } from "@/lib/format-seoul-date";
 
 const DESCRIPTION = "누가 언제 무엇을 등록·수정·삭제했는지 기록입니다.";
+
+type Query = { q: string; range: AuditRange; page: number; attempt: number };
 
 /** 작업 이력 목록 — 기간(최근 7일·30일·전체)·검색어로 서버에서 페이지 단위 조회 (나무말미와 동일 구조) */
 export function AuditListClient() {
   const [keyword, setKeyword] = useState("");
   const [range, setRange] = useState<AuditRange>("30d");
-  const [applied, setApplied] = useState<{ q: string; range: AuditRange }>({
-    q: "",
-    range: "30d",
-  });
-  const [page, setPage] = useState(1);
+  // 조회 조건 + 재시도 횟수 — 바뀔 때마다 한 번 조회
+  const [query, setQuery] = useState<Query>({ q: "", range: "30d", page: 1, attempt: 0 });
   const [items, setItems] = useState<AuditLogItem[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // 조회 조건이 바뀔 때 loading 을 켜고(이벤트 핸들러), 결과가 오면 끈다
-  function changePage(next: number) {
-    if (next === page) return;
+  function run(next: Partial<Query>) {
     setLoading(true);
-    setPage(next);
+    setQuery((prev) => ({ ...prev, ...next, attempt: prev.attempt + 1 }));
   }
 
   useEffect(() => {
     let alive = true;
-    void listAuditLogsAction({ page, q: applied.q, range: applied.range }).then((res) => {
-      if (!alive) return;
-      if (res.ok) {
+    listAuditLogsAction({ page: query.page, q: query.q, range: query.range })
+      .then((res) => {
+        if (!alive) return;
+        if (!res.ok) {
+          setLoadError(res.error);
+          setLoading(false);
+          return;
+        }
+        const lastPage = Math.max(1, Math.ceil(res.data.total / ADMIN_LIST_PAGE_SIZE));
+        // 결과가 줄어 현재 페이지가 범위를 벗어나면 마지막 페이지로 다시 조회
+        if (query.page > lastPage) {
+          setQuery((prev) => ({ ...prev, page: lastPage, attempt: prev.attempt + 1 }));
+          return;
+        }
         setItems(res.data.items);
         setTotal(res.data.total);
         setLoadError(null);
-      } else {
-        setLoadError(res.error);
-      }
-      setLoading(false);
-    });
+        setLoading(false);
+      })
+      .catch(() => {
+        // 네트워크 단절 등으로 요청 자체가 실패 — 로딩을 끝내고 재시도 가능하게
+        if (!alive) return;
+        setLoadError("서버에 연결하지 못했습니다.");
+        setLoading(false);
+      });
     return () => {
       alive = false;
     };
-  }, [page, applied]);
+  }, [query]);
 
   const totalPages = Math.max(1, Math.ceil(total / ADMIN_LIST_PAGE_SIZE));
-  const hasActiveFilter = applied.q.trim() !== "";
-  const rangeLabel = AUDIT_RANGE_OPTIONS.find((o) => o.value === applied.range)?.label;
+  const rangeLabel = AUDIT_RANGE_OPTIONS.find((o) => o.value === query.range)?.label;
+  const hasKeyword = query.q.trim() !== "";
 
-  if (loadError) {
-    return (
-      <div>
-        <AdminPageHeader title="작업 이력" description={DESCRIPTION} />
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {adminEmptyLoadFailed(loadError)}
-        </div>
-      </div>
-    );
+  let emptyMessage = "";
+  if (!loading && !loadError && items.length === 0) {
+    if (hasKeyword) emptyMessage = adminEmptySearch();
+    else if (query.range !== "all") emptyMessage = `${rangeLabel} 동안 작업 이력이 없습니다.`;
+    else emptyMessage = "작업 이력이 없습니다.";
   }
 
   return (
@@ -86,9 +90,7 @@ export function AuditListClient() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            setLoading(true);
-            setApplied({ q: keyword, range });
-            setPage(1);
+            run({ q: keyword, range, page: 1 });
           }}
           className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
         >
@@ -139,11 +141,30 @@ export function AuditListClient() {
 
       <section
         aria-label="작업 이력 목록"
+        aria-busy={loading}
         className="overflow-hidden rounded-xl border border-black/10 bg-white"
       >
-        <p className="border-b border-black/10 px-4 py-2.5 text-xs text-[#6B6B6B]">
-          {rangeLabel} · 총 {total.toLocaleString("ko-KR")}건
-        </p>
+        <div className="flex min-h-10 flex-wrap items-center gap-3 border-b border-black/10 px-4 py-2.5 text-xs text-[#6B6B6B]">
+          <span data-testid="audit-summary">
+            {loading
+              ? "불러오는 중…"
+              : loadError
+                ? `${rangeLabel} · 조회 실패`
+                : `${rangeLabel} · 총 ${total.toLocaleString("ko-KR")}건`}
+          </span>
+          {!loading && !loadError && items.length === 0 && !hasKeyword && query.range !== "all" ? (
+            <button
+              type="button"
+              onClick={() => {
+                setRange("all");
+                run({ range: "all", page: 1 });
+              }}
+              className="rounded border border-black/20 bg-white px-2.5 py-1 text-xs font-medium text-[#262626] hover:bg-black/[0.04]"
+            >
+              전체 기간 보기
+            </button>
+          ) : null}
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[880px] table-fixed border-collapse text-sm">
             <caption className="sr-only">
@@ -168,14 +189,28 @@ export function AuditListClient() {
               </tr>
             </thead>
             <tbody>
-              {loading || items.length === 0 ? (
-                <AdminEmptyTableRow
-                  colSpan={6}
-                  message={loading ? "불러오는 중…" : adminEmptyListMessage("작업 이력", hasActiveFilter)}
-                />
+              {loading ? (
+                <AdminEmptyTableRow colSpan={6} message="불러오는 중…" />
+              ) : loadError ? (
+                <tr>
+                  <td colSpan={6} className="px-3 py-14 text-center">
+                    <p role="alert" className="text-sm text-red-700">
+                      {adminEmptyLoadFailed(loadError)}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => run({})}
+                      className="mt-3 rounded border border-black/20 bg-white px-4 py-1.5 text-sm font-medium hover:bg-black/[0.04]"
+                    >
+                      다시 조회
+                    </button>
+                  </td>
+                </tr>
+              ) : items.length === 0 ? (
+                <AdminEmptyTableRow colSpan={6} message={emptyMessage} />
               ) : (
                 items.map((item, index) => {
-                  const no = total - ((page - 1) * ADMIN_LIST_PAGE_SIZE + index);
+                  const no = total - ((query.page - 1) * ADMIN_LIST_PAGE_SIZE + index);
                   return (
                     <tr
                       key={item.id}
@@ -201,11 +236,17 @@ export function AuditListClient() {
           </table>
         </div>
 
-        <AdminListPagination
-          currentPage={Math.min(page, totalPages)}
-          totalPages={totalPages}
-          onPageChange={changePage}
-        />
+        {/* 조회 중에는 이전 결과 기준 페이지로 이동하지 못하게 잠금 */}
+        <div inert={loading} className={loading ? "opacity-50" : undefined}>
+          <AdminListPagination
+            currentPage={Math.min(query.page, totalPages)}
+            totalPages={totalPages}
+            onPageChange={(next) => {
+              if (loading || next === query.page) return;
+              run({ page: next });
+            }}
+          />
+        </div>
       </section>
     </div>
   );
