@@ -60,8 +60,9 @@ export function AdminAccountFormClient({
   const [phone, setPhone] = useState(initial?.phone ?? "");
   const [isActive, setIsActive] = useState(initial?.isActive ?? true);
 
+  /** 아이디는 입력 단계부터 영문 소문자·숫자·_ 만 (대문자는 소문자로 바꾸고 그 외 문자는 버림) */
   function handleUsernameChange(value: string) {
-    setUsername(value);
+    setUsername(value.toLowerCase().replace(/[^a-z0-9_]/g, ""));
     setUsernameChecked(false);
     setUsernameAvailable(false);
   }
@@ -134,7 +135,9 @@ export function AdminAccountFormClient({
         passwordConfirm,
         email,
         phone,
-        isActive: mode === "edit" ? isActive : true,
+        // 수정은 사용자가 로그인 여부를 바꾼 경우에만 전송 (그사이 바뀐 차단 상태를 덮어쓰지 않게)
+        isActive:
+          mode === "edit" ? (isActive !== initial?.isActive ? isActive : undefined) : true,
       });
       if (!res.ok) {
         failAdminField(setFeedback, res.fieldId ?? "admin-name", res.error);
@@ -196,7 +199,11 @@ export function AdminAccountFormClient({
           </FormRow>
 
           <FormRow>
-            <Field label="아이디" required={mode === "create"}>
+            <Field
+              label="아이디"
+              required={mode === "create"}
+              hint={mode === "create" ? "영문 대문자는 소문자로 입력됩니다." : undefined}
+            >
               {mode === "create" ? (
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                   <input
@@ -205,9 +212,12 @@ export function AdminAccountFormClient({
                     value={username}
                     onChange={(e) => handleUsernameChange(e.target.value)}
                     autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     maxLength={30}
+                    pattern="[a-z0-9_]{3,30}"
                     className={inputClass}
-                    placeholder="영문·숫자·_ 3~30자"
+                    placeholder="영문 소문자·숫자·_ 3~30자"
                   />
                   <button
                     id="admin-username-check"
