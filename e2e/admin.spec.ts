@@ -58,10 +58,16 @@ test("로그인 후 공지 목록에 진입한다", async ({ page }) => {
   // 작업 이력 — 기간 구분(최근 7일·30일·전체). DB 미연결이면 로드 실패 안내
   await page.goto("/admin/audit");
   await expect(page.getByRole("heading", { name: "작업 이력" })).toBeVisible();
-  // 목록은 액션으로 비동기 조회 — 검색 조건 또는 로드 실패 안내 중 하나가 뜰 때까지 대기
-  await expect(page.getByLabel("기간").or(page.getByText("불러오지 못했습니다"))).toBeVisible();
-  if ((await page.getByText("불러오지 못했습니다").count()) === 0) {
-    await expect(page.getByLabel("기간").locator("option")).toHaveText(["최근 7일", "최근 30일", "전체"]);
+  await expect(page.getByLabel("기간").locator("option")).toHaveText(["최근 7일", "최근 30일", "전체"]);
+  // 목록은 액션으로 비동기 조회 — 로딩이 끝난 뒤 성공(건수)·실패(재시도 버튼)를 구분해 확인
+  const summary = page.getByTestId("audit-summary");
+  await expect(summary).not.toHaveText("불러오는 중…", { timeout: 15_000 });
+  if ((await summary.innerText()).includes("조회 실패")) {
+    // DB 미연결(CI) — 검색 조건은 유지되고 다시 조회할 수 있어야 한다
+    await expect(page.getByRole("button", { name: "다시 조회" })).toBeVisible();
+    await expect(page.getByLabel("기간")).toBeVisible();
+  } else {
+    await expect(summary).toHaveText(/^최근 30일 · 총 [\d,]+건$/);
   }
 });
 

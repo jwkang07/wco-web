@@ -1,32 +1,24 @@
 "use server";
 
 import { unstable_rethrow } from "next/navigation";
-import {
-  AUDIT_RANGE_DAYS,
-  type AuditLogItem,
-  type AuditRange,
-} from "@/lib/admin-audit-labels";
+import { AUDIT_RANGE_DAYS, type AuditLogItem } from "@/lib/admin-audit-labels";
+import { buildAuditSearchOr, parseAuditQueryInput } from "@/lib/admin-audit-query";
 import { ADMIN_LIST_PAGE_SIZE } from "@/lib/admin-pagination";
 import { requireAdminSession } from "@/lib/admin-session";
 import { createServiceClient } from "@/lib/supabase/admin";
 
 type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
-/** ilike 와일드카드(% _ \)·PostgREST or() 구분자(, ( ))는 공백으로 */
-function sanitizeKeyword(raw: string) {
-  return raw.replace(/[%_\\,()]/g, " ").trim().slice(0, 100);
-}
-
 /** 작업 이력 조회 (기간·검색어·페이지) — 조회 전용이라 작업 이력은 남기지 않음 */
-export async function listAuditLogsAction(input: {
-  page: number;
-  q?: string;
-  range: AuditRange;
-}): Promise<ActionResult<{ items: AuditLogItem[]; total: number }>> {
+export async function listAuditLogsAction(
+  input: unknown,
+): Promise<ActionResult<{ items: AuditLogItem[]; total: number }>> {
   try {
     await requireAdminSession();
-    const page = Math.max(1, Math.floor(input.page) || 1);
-    const from = (page - 1) * ADMIN_LIST_PAGE_SIZE;
+    // 클라이언트가 보낸 값은 임의 값으로 보고 검증 (기간은 3가지만, 페이지는 양의 정수·상한)
+    const parsed = parseAuditQueryInput(input);
+    if (!parsed.ok) return { ok: false, error: parsed.error };
+    const from = (parsed.page - 1) * ADMIN_LIST_PAGE_SIZE;
     const sb = createServiceClient();
     let query = sb
       .from("admin_audit_logs")
@@ -37,15 +29,16 @@ export async function listAuditLogsAction(input: {
       .order("id", { ascending: false })
       .range(from, from + ADMIN_LIST_PAGE_SIZE - 1);
 
-    const days = AUDIT_RANGE_DAYS[input.range] ?? null;
+    const days = AUDIT_RANGE_DAYS[parsed.range];
     if (days) {
       query = query.gte(
         "created_at",
         new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString(),
       );
     }
-    const q = sanitizeKeyword(input.q ?? "");
-    if (q) query = query.or(`admin_username.ilike.%${q}%,summary.ilike.%${q}%`);
+    // 밑줄·괄호·쉼표가 든 아이디·내용도 글자 그대로 검색 (이스케이프 + 따옴표)
+    const search = buildAuditSearchOr(parsed.q);
+    if (search) query = query.or(search);
 
     const { data, error, count } = await query;
     if (error) throw error;
