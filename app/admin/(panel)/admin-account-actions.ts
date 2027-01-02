@@ -89,7 +89,7 @@ export async function checkAdminUsernameAction(
   const username = normalizeAdminUsername(rawUsername);
   if (!username) return fail("아이디를 입력해주세요.", "admin-username");
   if (!isValidAdminUsername(username)) {
-    return fail("아이디는 영문·숫자·밑줄(_) 3~30자로 입력해주세요.", "admin-username");
+    return fail("아이디는 영문 소문자·숫자·밑줄(_) 3~30자로 입력해주세요.", "admin-username");
   }
   try {
     if (await isUsernameTaken(username)) {

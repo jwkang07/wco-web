@@ -129,6 +129,8 @@ FAQ
 - 로그인 판단 (`lib/admin-credentials.ts`): **admins에 같은 아이디가 있으면 DB만** 사용 (`is_active` + scrypt 해시). DB에 없는 아이디거나 **DB 미설정(CI)** 이면 `ADMIN_USERNAME`/`ADMIN_PASSWORD` 환경변수 계정으로 폴백 (`ADMIN_USERNAME` 미설정 시 `admin`만 허용)
 - **DB가 설정돼 있는데 조회 실패 → 거부(fail-closed)**: 로그인 거부, 관리자 요청은 503 / Server Action 오류 (`lib/admin-accounts.ts` `getAdminAccountState`)
 - 아이디는 **소문자로 통일** (등록·로그인·시드·환경변수 비교 모두 대소문자 무시)
+- 등록 화면 아이디 칸은 입력 단계부터 영문 소문자·숫자·_ 만 (대문자는 소문자로 변환, 그 외 문자는 입력 안 됨)
+- 수정 화면은 **로그인여부를 바꾼 경우에만** `is_active` 전송·저장 — 먼저 열어 둔 수정 화면이 그사이 다른 관리자가 한 차단을 풀지 않음 (나무말미에서 발견·수정, 동일 반영)
 - 로그인차단 확인: `proxy.ts`는 **Server Action(`next-action` 헤더가 있는 POST)을 제외한 모든 관리자 요청마다**, Server Action(저장·로그아웃)은 각 액션의 `requireAdminSession`이 담당 (Next가 로그인 이동·쿠키 정리 처리, DB 장애 중에도 로그아웃 가능). 민감 데이터 페이지(문의·관리자 관리·작업 이력)는 레이아웃과 별도로 `requireAdminSession` 직접 호출. `requireAdminSession`의 React `cache`는 **같은 렌더 안에서만** 중복 조회를 줄이며, proxy·Server Action·Route Handler 와는 공유되지 않음
 - 세션 주체: 토큰의 아이디는 소문자로 읽음. DB에 없는 세션은 **지정된 환경변수 계정(`ADMIN_USERNAME`, 기본 `admin`)일 때만** 인정, 그 외는 차단 처리
 - `/admin/session-expired`: GET은 307, POST는 303 (로그인 화면을 GET 으로 열고 원래 요청 본문을 넘기지 않음)

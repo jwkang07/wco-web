@@ -120,3 +120,19 @@ test("위조한 내부 헤더로 관리자 화면을 우회할 수 없다", asyn
     }
   }
 });
+
+// 관리자 등록 — 아이디는 입력 단계부터 영문 소문자·숫자·_ 만
+test("관리자 등록 아이디는 대문자를 소문자로 바꾸고 허용 외 문자는 막는다", async ({ page }) => {
+  test.skip(!adminUser || !adminPass, "E2E_ADMIN_USERNAME/PASSWORD 미설정");
+  await page.goto("/admin", { waitUntil: "networkidle" });
+  await page.locator("#username").fill(adminUser!);
+  await page.locator("#password").fill(adminPass!);
+  await page.locator('button[type="submit"]').click();
+  await expect(page.locator("#password")).toHaveCount(0, { timeout: 15_000 });
+
+  await page.goto("/admin/admins/new", { waitUntil: "networkidle" });
+  const id = page.locator("#admin-username");
+  await id.pressSequentially("New_Admin-01 한");
+  await expect(id).toHaveValue("new_admin01");
+  await expect(page.getByText("영문 대문자는 소문자로 입력됩니다.")).toBeVisible();
+});
