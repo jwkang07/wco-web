@@ -267,6 +267,8 @@ npm run backup:db -- --no-storage  # DB만
 - 결과: `backups/<YYYYMMDD-HHmmss>/` — `manifest.json`(행 수·파일 수·커밋), `db/<table>.json`, `storage/<bucket>/…`, `schema.sql` 사본
 - `backups/` 는 `.gitignore` — **문의자 개인정보·관리자 비밀번호 해시가 들어 있으므로 커밋·메신저 공유 금지**. 보관은 개인 클라우드 등 접근이 제한된 곳
 - 모든 테이블을 한 트랜잭션(REPEATABLE READ)으로 읽어 같은 시점 기준
+- DB 접속: `.env.local`의 `SUPABASE_DB_URL` 또는 `DATABASE_URL`. **pooler 주소**(`postgresql://postgres.<ref>:<비밀번호>@aws-0-ap-northeast-2.pooler.supabase.com:5432/postgres`)는 그대로, 예전 **직접 주소**(`db.<ref>.supabase.co`)는 pooler(6543)로 바꿔 접속 — `scripts/*.mjs`의 `pooler()` 공통. 비밀번호의 특수문자(`@ # % / :`)는 URL 인코딩 필요
+- 접속에 실패하면 백업 폴더를 만들지 않음
 
 복구 (`scripts/restore-db.mjs`) — **기본은 미리보기**, `--yes` 일 때만 변경:
 

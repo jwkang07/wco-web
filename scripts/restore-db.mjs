@@ -39,6 +39,8 @@ function loadEnv() {
 
 function pooler(databaseUrl) {
   const u = new URL(databaseUrl);
+  // 이미 pooler 주소(…pooler.supabase.com, 사용자 postgres.<ref>)면 그대로 — 직접 주소(db.<ref>.supabase.co)만 변환
+  if (!u.hostname.startsWith("db.")) return databaseUrl;
   const projectRef = u.hostname.startsWith("db.")
     ? u.hostname.slice(3).split(".")[0]
     : null;

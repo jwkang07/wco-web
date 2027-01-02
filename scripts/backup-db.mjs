@@ -37,6 +37,8 @@ function loadEnv() {
 
 function pooler(databaseUrl) {
   const u = new URL(databaseUrl);
+  // 이미 pooler 주소(…pooler.supabase.com, 사용자 postgres.<ref>)면 그대로 — 직접 주소(db.<ref>.supabase.co)만 변환
+  if (!u.hostname.startsWith("db.")) return databaseUrl;
   const projectRef = u.hostname.startsWith("db.")
     ? u.hostname.slice(3).split(".")[0]
     : null;
@@ -82,7 +84,6 @@ async function listAll(sb, bucket, prefix = "") {
 const withStorage = !process.argv.includes("--no-storage");
 const env = loadEnv();
 const dir = join("backups", kstStamp());
-mkdirSync(join(dir, "db"), { recursive: true });
 
 const manifest = {
   createdAt: new Date().toISOString(),
@@ -103,6 +104,8 @@ const client = new pg.Client({
   ssl: { rejectUnauthorized: false },
 });
 await client.connect();
+// 접속에 성공한 뒤에만 폴더 생성 — 실패한 실행이 빈 백업 폴더를 남기지 않게
+mkdirSync(join(dir, "db"), { recursive: true });
 try {
   const { rows: tables } = await client.query(`
     select c.relname as name
