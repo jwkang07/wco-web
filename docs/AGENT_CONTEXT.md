@@ -145,6 +145,8 @@ FAQ
 - 로그인 시도 제한: IP+아이디 15분 8회 / IP 24회 (메모리, 나무말미와 동일)
 - 계정 추가 스크립트: `SEED_ADMIN_PASSWORD=... node scripts/seed-admin-account.mjs <아이디> [이름]` (비밀번호는 저장소에 남기지 않음)
 - 마이그레이션: `supabase/alter-admins-profile.sql` (email·phone) — 운영 적용 완료
+- 작업 이력 (`/admin/audit`): 기간(최근 7일·최근 30일·전체, 기본 30일)·검색어(관리자 아이디·내용)로 서버 페이지 조회(`audit/actions.ts`). 구분·메뉴는 `lib/admin-audit-labels.ts` 한글 라벨 — 새 entityType 추가 시 라벨도 추가(단위 테스트가 검사). 저장 기능의 기록 누락은 CI `check:audit`
+- 로그인: DB 미등록 아이디도 더미 해시로 같은 비용의 검증 → 응답 시간으로 계정 존재가 드러나지 않음
 
 ### 미사용 → 삭제 예정 (다음 작업)
 

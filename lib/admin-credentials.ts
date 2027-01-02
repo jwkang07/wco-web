@@ -25,6 +25,13 @@ export type AdminAuthResult =
 
 const INVALID = "아이디 또는 비밀번호가 올바르지 않습니다.";
 
+/**
+ * 미등록 아이디도 같은 비용의 scrypt 검증을 거쳐 응답 시간으로 계정 존재가 드러나지 않게 (나무말미와 동일).
+ * 고정 salt·키(비밀 아님, 어떤 비밀번호와도 일치하지 않음 — 결과는 항상 버린다).
+ */
+const DUMMY_HASH =
+  "scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
+
 export async function authenticateAdmin(
   username: string,
   password: string,
@@ -46,6 +53,9 @@ export async function authenticateAdmin(
     }
     return { ok: true, username: account.username };
   }
+
+  // DB 미등록(또는 DB 미설정) 아이디 — 등록 계정과 같은 비용의 해시 검증을 수행하고 결과는 버린다
+  await verifyAdminPasswordHash(password, DUMMY_HASH);
 
   if (!isAdminPasswordConfigured()) {
     return { ok: false, error: INVALID };

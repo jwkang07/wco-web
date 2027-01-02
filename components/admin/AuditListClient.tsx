@@ -1,62 +1,73 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { listAuditLogsAction } from "@/app/admin/(panel)/audit/actions";
 import { AdminEmptyTableRow } from "@/components/admin/AdminEmptyTableRow";
 import { AdminListPagination } from "@/components/admin/AdminListPagination";
 import { AdminPageHeader } from "@/components/admin/AdminUi";
-import { ADMIN_LIST_PAGE_SIZE, paginateAdminItems } from "@/lib/admin-pagination";
+import {
+  AUDIT_RANGE_OPTIONS,
+  auditActionLabel,
+  auditEntityLabel,
+  type AuditLogItem,
+  type AuditRange,
+} from "@/lib/admin-audit-labels";
+import { ADMIN_LIST_PAGE_SIZE } from "@/lib/admin-pagination";
 import {
   adminEmptyListMessage,
   adminEmptyLoadFailed,
 } from "@/lib/admin-ui-messages";
 import { formatSeoulDateTime } from "@/lib/format-seoul-date";
-import { compactSearchText, matchesSearchFields } from "@/lib/search-text";
 
-export type AdminAuditListItem = {
-  id: string;
-  created_at: string;
-  admin_username: string;
-  action: string;
-  entity_type: string;
-  summary: string | null;
-};
+const DESCRIPTION = "누가 언제 무엇을 등록·수정·삭제했는지 기록입니다.";
 
-export function AuditListClient({
-  items,
-  loadError,
-}: {
-  items: AdminAuditListItem[];
-  loadError?: string;
-}) {
+/** 작업 이력 목록 — 기간(최근 7일·30일·전체)·검색어로 서버에서 페이지 단위 조회 (나무말미와 동일 구조) */
+export function AuditListClient() {
   const [keyword, setKeyword] = useState("");
-  const [appliedKeyword, setAppliedKeyword] = useState("");
+  const [range, setRange] = useState<AuditRange>("30d");
+  const [applied, setApplied] = useState<{ q: string; range: AuditRange }>({
+    q: "",
+    range: "30d",
+  });
   const [page, setPage] = useState(1);
+  const [items, setItems] = useState<AuditLogItem[]>([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  const filtered = useMemo(() => {
-    const q = compactSearchText(appliedKeyword);
-    if (!q) return items;
-    return items.filter((item) =>
-      matchesSearchFields(
-        [item.admin_username, item.action, item.entity_type, item.summary],
-        q,
-      ),
-    );
-  }, [items, appliedKeyword]);
+  // 조회 조건이 바뀔 때 loading 을 켜고(이벤트 핸들러), 결과가 오면 끈다
+  function changePage(next: number) {
+    if (next === page) return;
+    setLoading(true);
+    setPage(next);
+  }
 
-  const paged = useMemo(
-    () => paginateAdminItems(filtered, page, ADMIN_LIST_PAGE_SIZE),
-    [filtered, page],
-  );
+  useEffect(() => {
+    let alive = true;
+    void listAuditLogsAction({ page, q: applied.q, range: applied.range }).then((res) => {
+      if (!alive) return;
+      if (res.ok) {
+        setItems(res.data.items);
+        setTotal(res.data.total);
+        setLoadError(null);
+      } else {
+        setLoadError(res.error);
+      }
+      setLoading(false);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [page, applied]);
 
-  const hasActiveFilter = appliedKeyword.trim() !== "";
+  const totalPages = Math.max(1, Math.ceil(total / ADMIN_LIST_PAGE_SIZE));
+  const hasActiveFilter = applied.q.trim() !== "";
+  const rangeLabel = AUDIT_RANGE_OPTIONS.find((o) => o.value === applied.range)?.label;
 
   if (loadError) {
     return (
       <div>
-        <AdminPageHeader
-          title="작업 이력"
-          description="누가 등록·수정·삭제했는지 최근 기록입니다."
-        />
+        <AdminPageHeader title="작업 이력" description={DESCRIPTION} />
         <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {adminEmptyLoadFailed(loadError)}
         </div>
@@ -66,10 +77,7 @@ export function AuditListClient({
 
   return (
     <div>
-      <AdminPageHeader
-        title="작업 이력"
-        description="누가 등록·수정·삭제했는지 최근 기록입니다."
-      />
+      <AdminPageHeader title="작업 이력" description={DESCRIPTION} />
 
       <section
         aria-label="검색 조건"
@@ -78,25 +86,46 @@ export function AuditListClient({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            setAppliedKeyword(keyword);
+            setLoading(true);
+            setApplied({ q: keyword, range });
             setPage(1);
           }}
-          className="flex flex-col gap-3 sm:flex-row sm:items-end"
+          className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end"
         >
+          <div>
+            <label
+              htmlFor="audit-range"
+              className="mb-1.5 block text-xs font-medium text-[#6B6B6B]"
+            >
+              기간
+            </label>
+            <select
+              id="audit-range"
+              value={range}
+              onChange={(e) => setRange(e.target.value as AuditRange)}
+              className="min-w-[7rem] rounded border border-black/20 bg-white px-2 py-1.5 text-sm"
+            >
+              {AUDIT_RANGE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="min-w-0 flex-1">
             <label
               htmlFor="audit-keyword"
               className="mb-1.5 block text-xs font-medium text-[#6B6B6B]"
             >
-              검색
+              검색어
             </label>
             <input
               id="audit-keyword"
               type="search"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              placeholder="관리자·행동·대상·요약"
-              className="w-full rounded border border-black/20 bg-white px-3 py-1.5 text-sm"
+              placeholder="관리자 아이디 또는 내용을 입력하세요."
+              className="w-full min-w-[12rem] rounded border border-black/20 bg-white px-3 py-1.5 text-sm"
             />
           </div>
           <button
@@ -112,40 +141,41 @@ export function AuditListClient({
         aria-label="작업 이력 목록"
         className="overflow-hidden rounded-xl border border-black/10 bg-white"
       >
+        <p className="border-b border-black/10 px-4 py-2.5 text-xs text-[#6B6B6B]">
+          {rangeLabel} · 총 {total.toLocaleString("ko-KR")}건
+        </p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[880px] table-fixed border-collapse text-sm">
             <caption className="sr-only">
-              작업 이력. 총 {paged.total}건. 페이지당 {ADMIN_LIST_PAGE_SIZE}건.
+              작업 이력. {rangeLabel}. 총 {total}건. 페이지당 {ADMIN_LIST_PAGE_SIZE}건.
             </caption>
             <colgroup>
               <col className="w-14" />
               <col className="w-[12.5rem]" />
               <col className="w-36" />
-              <col className="w-20" />
+              <col className="w-24" />
               <col className="w-32" />
               <col />
             </colgroup>
             <thead>
               <tr className="border-b border-black/10 bg-black/[0.03]">
-                <th className="px-3 py-3 text-center font-semibold">NO</th>
-                <th className="px-3 py-3 text-left font-semibold">시간</th>
-                <th className="px-3 py-3 text-left font-semibold">관리자</th>
-                <th className="px-3 py-3 text-left font-semibold">행동</th>
-                <th className="px-3 py-3 text-left font-semibold">대상</th>
-                <th className="px-3 py-3 text-left font-semibold">요약</th>
+                <th scope="col" className="px-3 py-3 text-center font-semibold">NO</th>
+                <th scope="col" className="px-3 py-3 text-left font-semibold">시간</th>
+                <th scope="col" className="px-3 py-3 text-left font-semibold">관리자</th>
+                <th scope="col" className="px-3 py-3 text-center font-semibold">구분</th>
+                <th scope="col" className="px-3 py-3 text-left font-semibold">메뉴</th>
+                <th scope="col" className="px-3 py-3 text-left font-semibold">내용</th>
               </tr>
             </thead>
             <tbody>
-              {paged.items.length === 0 ? (
+              {loading || items.length === 0 ? (
                 <AdminEmptyTableRow
                   colSpan={6}
-                  message={adminEmptyListMessage("작업 이력", hasActiveFilter)}
+                  message={loading ? "불러오는 중…" : adminEmptyListMessage("작업 이력", hasActiveFilter)}
                 />
               ) : (
-                paged.items.map((item, index) => {
-                  const no =
-                    paged.total -
-                    ((paged.currentPage - 1) * paged.pageSize + index);
+                items.map((item, index) => {
+                  const no = total - ((page - 1) * ADMIN_LIST_PAGE_SIZE + index);
                   return (
                     <tr
                       key={item.id}
@@ -155,14 +185,14 @@ export function AuditListClient({
                         {no}
                       </td>
                       <td className="h-12 px-3 whitespace-nowrap tabular-nums">
-                        {formatSeoulDateTime(item.created_at)}
+                        {formatSeoulDateTime(item.createdAt)}
                       </td>
-                      <td className="h-12 px-3 break-all">{item.admin_username}</td>
-                      <td className="h-12 px-3 whitespace-nowrap">{item.action}</td>
-                      <td className="h-12 px-3 break-all">{item.entity_type}</td>
-                      <td className="h-12 px-3 py-2 text-[#6B6B6B]">
-                        {item.summary || ""}
+                      <td className="h-12 px-3 break-all">{item.adminUsername}</td>
+                      <td className="h-12 px-3 text-center whitespace-nowrap">
+                        {auditActionLabel(item.action)}
                       </td>
+                      <td className="h-12 px-3 break-all">{auditEntityLabel(item.entityType)}</td>
+                      <td className="h-12 px-3 py-2 text-[#6B6B6B]">{item.summary}</td>
                     </tr>
                   );
                 })
@@ -172,9 +202,9 @@ export function AuditListClient({
         </div>
 
         <AdminListPagination
-          currentPage={paged.currentPage}
-          totalPages={paged.totalPages}
-          onPageChange={setPage}
+          currentPage={Math.min(page, totalPages)}
+          totalPages={totalPages}
+          onPageChange={changePage}
         />
       </section>
     </div>
